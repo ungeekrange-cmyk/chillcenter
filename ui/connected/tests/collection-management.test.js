@@ -13,12 +13,33 @@ test("playlist poster selection uses a member copy only after explicit confirmat
  await f.get("cover-apply").onclick();const command=f.calls.find(c=>c.action==="playlist_member_artwork");
  assert.equal(command.media_id,"b");assert.equal(command.id,"group");assert.equal(command.expected_revision,3);assert.ok(!f.calls.some(c=>c.action==="edit_media"||c.action==="tmdb_select"));
 });
-test("deletion is available on the index, names its target and prevents duplicate submissions",async()=>{
- const m=model();let finish;const f=fixture(c=>c.action==="delete_playlist"?new Promise(resolve=>{finish=resolve;}):m.read(c));
- await f.execute('openCollections("playlist")');const card=f.get("collections-list").children[0];card.children[1].children[1].onclick();
- assert.equal(f.get("collection-delete-confirm").open,true);assert.equal(f.get("collection-delete-name").textContent,"Pour ce soir");
- const pending=f.get("collection-delete-yes").onclick();await f.get("collection-delete-yes").onclick();assert.equal(f.calls.filter(c=>c.action==="delete_playlist").length,1);
- finish({ok:true});await pending;assert.equal(f.get("collection-delete-confirm").open,false);assert.equal(f.sandbox.shellSection,"collections");
+for (const kind of ["playlist", "saga"]) test(kind + " management is available only in the group detail", async () => {
+ const m=model();
+ let finish;
+ const f=fixture(c=>c.action==="delete_"+kind?new Promise(resolve=>{finish=resolve;}):
+  c.action==="sagas"?{items:[m.view]}:c.action==="saga"?{saga:{...m.view}}:m.read(c));
+ await f.execute('openCollections('+JSON.stringify(kind)+')');
+ const card=f.get("collections-list").children[0];
+ assert.equal(card.children.length,1,"overview tile only opens the group");
+ await card.children[0].onclick();
+ f.get("collection-manage").onclick();
+ assert.equal(f.get("collection-settings-dialog").open,true);
+ f.get("collection-rename-cancel").onclick();
+ const deleteFromDetail=f.get("collection-delete").onclick;
+ await f.execute('openCollections('+JSON.stringify(kind)+')');
+ deleteFromDetail();
+ assert.notEqual(f.get("collection-delete-confirm").open,true);
+ await f.get("collections-list").children[0].children[0].onclick();
+ f.get("collection-delete").onclick();
+ assert.equal(f.get("collection-delete-confirm").open,true);
+ assert.equal(f.get("collection-delete-name").textContent,"Pour ce soir");
+ const pending=f.get("collection-delete-yes").onclick();
+ await f.get("collection-delete-yes").onclick();
+ assert.equal(f.calls.filter(c=>c.action==="delete_"+kind).length,1);
+ finish({ok:true});
+ await pending;
+ assert.equal(f.get("collection-delete-confirm").open,false);
+ assert.equal(f.sandbox.shellSection,"collections");
 });
 test("closing deletion performs no mutation and profile changes discard a late search",async()=>{
  const m=model();let finish;const f=fixture(c=>c.action==="collection_artwork_candidates"?new Promise(resolve=>{finish=resolve;}):m.read(c));

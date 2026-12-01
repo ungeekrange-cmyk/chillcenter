@@ -257,3 +257,5 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 - [BUG-0152](BUG-0152-untagged-subtitles-between-episodes.md) — reprise du choix des sous-titres sans langue et après retour dans la bibliothèque.
 
 - [BUG-0153](BUG-0153-subtitles-lost-after-close.md) — conservation du choix des sous-titres à la réouverture du lecteur.
+
+- [BUG-0154](BUG-0154-collection-actions-and-poster-scroll.md) — gestion depuis la fiche, sélecteur A–Z et jaquettes conservées pendant le défilement.

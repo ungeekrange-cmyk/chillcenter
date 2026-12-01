@@ -148,3 +148,7 @@ seek/choix de langue sûrs ; retrait du bouton Installer du client web.
 [ADR-0051](ADR-0051-persistent-series-subtitles.md), implémenté localement,
 26 novembre 2026. Le choix des sous-titres est conservé localement par série
 et profil après fermeture du client web ou Mac.
+
+[ADR-0052](ADR-0052-collection-detail-management.md), implémenté localement,
+1er décembre 2026. La gestion se fait dans la fiche du groupe, avec ajout en
+ordre alphabétique et conservation des cartes visibles lors du défilement.

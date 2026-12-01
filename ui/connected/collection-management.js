@@ -6,7 +6,10 @@
   const t = text => uiText(text);
   const dialogs = ["collection-settings-dialog", "collection-delete-confirm", "collection-cover-dialog"];
   function target(view, kind, epoch = collectionEpoch, context = collectionScope()) { return { view, kind, epoch, context }; }
-  function current(x) { return Boolean(x && x.context === collectionScope() && x.epoch === collectionEpoch); }
+  function current(x) {
+    return Boolean(x && shellSection === "collection" && x.view === collectionView &&
+      x.kind === collectionKind && x.context === collectionScope() && x.epoch === collectionEpoch);
+  }
   function closeDialog(id) { const dialog = $(id); if (dialog.open) dialog.close(); }
   function close() { ++sequence; cover = editor = deletion = null; for (const id of dialogs) closeDialog(id); }
   function setBusy(dialog, busy) { dialog.setAttribute("aria-busy", String(busy)); for (const control of dialog.querySelectorAll("button,input")) control.disabled = busy; }
@@ -39,17 +42,6 @@
       return null;
     }
   }
-  function addTileActions(card, view, kind, epoch, context) {
-    const actions = node("div", undefined, "collection-tile-actions");
-    actions.append(button(t("Modifier"), async () => {
-      if (!collectionCurrent(epoch, context)) return;
-      await openCollection(view.id, kind);
-      if (collectionView?.id === view.id && context === collectionScope()) openEditor();
-    }), button(t("Supprimer…"), () => {
-      if (collectionCurrent(epoch, context)) openDelete(target(view, kind, epoch, context));
-    }, "secondary danger"));
-    card.append(actions);
-  }
   function render(view, kind, epoch, context) {
     close();
     const preview = $("saga-artwork-preview");
@@ -57,11 +49,11 @@
     preview.replaceChildren(); preview.textContent = view.name.slice(0, 1).toUpperCase();
     collectionMosaic(preview, view, kind, epoch, context);
     $("collection-manage").onclick = () => openEditor();
-    $("collection-delete").onclick = () => openDelete(target(view, kind));
+    $("collection-delete").onclick = () => openDelete(target(view, kind, epoch, context));
     $("collection-artwork").onclick = () => openCover();
   }
   function openEditor() {
-    if (!collectionView || collectionKind === "series") return;
+    if (shellSection !== "collection" || !collectionView || collectionKind === "series") return;
     editor = target(collectionView, collectionKind);
     $("collection-settings-title").textContent = t(editor.kind === "saga" ? "Renommer la saga" : "Renommer la liste de lecture");
     $("collection-name").value = editor.view.name;
@@ -110,7 +102,7 @@
     if (name === "tmdb") $("cover-tmdb-query").focus();
   }
   function openCover() {
-    if (!collectionView || collectionKind === "series") return;
+    if (shellSection !== "collection" || !collectionView || collectionKind === "series") return;
     cover = { ...target(collectionView, collectionKind), generation: ++sequence, tab: "members", limit: 48, selection: null };
     $("collection-cover-name").textContent = cover.view.name;
     $("cover-members-query").value = ""; $("cover-tmdb-query").value = cover.view.name;
@@ -203,5 +195,5 @@
   $("collection-cover-dialog").addEventListener("close", () => { if (!$("collection-cover-dialog").open) { ++sequence; cover = null; for (const p of $("cover-members-grid").querySelectorAll(".poster")) retireArtwork(p); } });
   $("collection-settings-dialog").addEventListener("close", () => { editor = null; });
   $("collection-delete-confirm").addEventListener("close", () => { deletion = null; });
-  window.collectionManagement = { render, addTileActions, close, openCover, openEditor, openDelete, membersLoaded() { if (cover?.tab === "members") renderMembers(); } };
+  window.collectionManagement = { render, close, openCover, openEditor, membersLoaded() { if (cover?.tab === "members") renderMembers(); } };
 })();

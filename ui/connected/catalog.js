@@ -3,7 +3,7 @@ var uiText=globalThis.chillI18n?.t||((text)=>text);
 // Catalogue and personal collections share the allowlisted Rust bridge. No URLs or
 // filesystem paths from media metadata are evaluated by this interface.
 let catalogProfile=typeof state==="undefined"?null:state.server_id+":"+state.profile_id,collectionView=null,collectionKind="playlist",detailView=null,seriesView=null;
-let collectionFilter="",collectionDetails=new Map(),collectionLoaded=0,collectionCards=new Map(),collectionCardsOrder=[];
+let collectionFilter="",collectionDetails=new Map(),collectionLoaded=0,collectionCardsOrder=[];
 let collectionEpoch=0,collectionContext="",detailGeneration=0,detailId=null,directPlaybackEpoch=0;
 function detailCurrent(generation,context,id){return generation===detailGeneration&&context===collectionScope()&&detailId===id&&$("media-dialog").open;}
 function invalidateDetail(){detailGeneration++;detailId=null;detailView=null;window.recoveryContextChanged?.();}
@@ -18,8 +18,11 @@ async function libraryRead(command,current){
   }
   if(current())message(uiText("Le client est occupé. Réessayez dans un instant."));return null;
 }
-function showCollectionPage(section){shellShow(section);scrollTo({top:0,behavior:"instant"});}
-window.leaveCollectionPages=()=>{window.collectionManagement?.close();collectionEpoch++;pickerGeneration++;collectionView=null;seriesView=null;collectionDetails=new Map();discardCollectionCards();};
+function showCollectionPage(section){
+  if(shellSection==="picker"&&section!=="picker")discardPicker();
+  shellShow(section);scrollTo({top:0,behavior:"instant"});
+}
+window.leaveCollectionPages=()=>{window.collectionManagement?.close();collectionEpoch++;discardPicker();collectionView=null;seriesView=null;collectionDetails=new Map();discardCollectionCards();};
 // Reordering a filtered playlist must still be a permutation of the canonical
 // membership. Swap the two visible positions in that complete list so hidden
 // members remain present and keep their relative order.
@@ -172,7 +175,8 @@ function renderMediaAvailability(media){
 window.catalogDetailUnavailable=mediaId=>{
  const media=collectionDetails.get(mediaId);if(media)collectionDetails.set(mediaId,{...media,available:false});
  if(seriesView?.episodes)for(const episode of seriesView.episodes)if(episode.id===mediaId)episode.available=false;
- const card=collectionCards.get(mediaId);if(card){retireArtwork(card.querySelector(".poster"));collectionCards.delete(mediaId);}
+ const card=[...(collectionGrid()?.children||[])].find(card=>card.dataset.mediaId===mediaId);
+ if(card)removePosterCard(card);
  if(detailView?.media.id===mediaId){detailView.media.available=false;$("detail-play").disabled=true;renderMediaAvailability(detailView.media);}
  if(collectionView&&collectionKind!=="series")renderCollectionMembers();
 };
@@ -403,6 +407,7 @@ function collectionMosaic(poster,collection,kind,epoch,context){
 }
 async function openCollections(kind="playlist"){
   if(!await stopPlayerForNavigation())return;
+  window.collectionManagement?.close();
   discardCollectionCards();
   const epoch=++collectionEpoch,context=collectionScope(),result=await libraryRead({action:kind==="playlist"?"playlists":"sagas"},()=>collectionCurrent(epoch,context));if(!result)return;
   collectionView=null;seriesView=null;collectionKind=kind;collectionContext=context;
@@ -412,7 +417,7 @@ async function openCollections(kind="playlist"){
   $("collection-create").elements.name.placeholder=kind==="saga"?uiText("Nom de la saga"):uiText("Nom de la liste de lecture");
   for(const c of result.items){
     const {tile,poster}=posterTile(c.name,c.media_ids.length+uiText(" vidéos"),()=>openCollection(c.id,kind));tile.dataset.collectionId=c.id;
-    const card=node("article",undefined,"collection-tile");card.append(tile);window.collectionManagement?.addTileActions(card,c,kind,epoch,context);$("collections-list").append(card);
+    const card=node("article",undefined,"collection-tile");card.append(tile);$("collections-list").append(card);
     if(c.media_ids.length||c.poster)collectionMosaic(poster,c,kind,epoch,context);
   }
   if(!result.items.length)$("collections-list").append(node("p",uiText("Aucune collection. Créez votre premier groupe."),"muted"));
@@ -480,23 +485,57 @@ async function collectionPage(id,start){
 }
 function visibleCollectionIds(){return collectionView.media_ids.filter(id=>{const m=collectionDetails.get(id);return m&&(!collectionFilter||m.title.toLocaleLowerCase().includes(collectionFilter));});}
 window.restoreCollectionLayout=()=>renderCollectionMembers();
-function discardCollectionCards(){for(const card of collectionCards.values())retireArtwork(card.querySelector(".poster"));collectionCards.clear();collectionCardsOrder=[];}
+function collectionGrid(){
+  const grid=$("collection-members").firstChild;
+  return grid?.className==="virtual-window"?grid:null;
+}
+function removePosterCard(card){
+  retireArtwork(card.querySelector(".poster"));
+  card.remove();
+}
+// Visible windows are contiguous slices of the same order. Keep the
+// overlapping cards connected so loaded artwork and focus survive scrolling.
+function reconcilePosterWindow(grid,ids,createCard){
+  const wanted=new Set(ids);
+  for(const card of [...grid.children]){
+    if(!wanted.has(card.dataset.mediaId))removePosterCard(card);
+  }
+  for(const [index,id] of ids.entries()){
+    const current=grid.children[index];
+    if(current?.dataset.mediaId!==id)grid.insertBefore(createCard(id),current||null);
+  }
+}
+function discardCollectionCards(){
+  const grid=collectionGrid();
+  if(grid){
+    for(const card of [...grid.children])removePosterCard(card);
+    grid.remove();
+  }
+  collectionCardsOrder=[];
+}
 function renderCollectionMembers(){
   if(!collectionView||collectionKind==="series"||$("collection-panel").hidden)return;
   const target=$("collection-members"),visibleIds=visibleCollectionIds(),rect=target.getBoundingClientRect();
   if(document.body.classList.contains("player-open")||rect.width<=0)return;
-  // Scroll keeps the same cards; changed membership/filter must renew action
-  // closures and their move-button bounds, not retain an earlier visible order.
-  if(visibleIds.length!==collectionCardsOrder.length||visibleIds.some((id,index)=>id!==collectionCardsOrder[index])){discardCollectionCards();collectionCardsOrder=visibleIds;}
+  // Changed membership or filters renew move-button bounds and actions.
+  if(visibleIds.length!==collectionCardsOrder.length||visibleIds.some((id,index)=>id!==collectionCardsOrder[index])){
+    discardCollectionCards();collectionCardsOrder=visibleIds;
+  }
   const view=catalogWindow(visibleIds.length,Math.max(1,rect.width),200,-rect.top,innerHeight,false,168);
-  const focused=document.activeElement?.closest?.(".collection-media-card")?.dataset.mediaId;
   target.style.height=view.height+"px";
-  const grid=node("div",undefined,"virtual-window"),wanted=new Set();grid.style.top=view.top+"px";grid.style.gridTemplateColumns="repeat("+view.columns+",minmax(0,1fr))";grid.style.gridAutoRows=view.gridRowHeight+"px";
-  for(const id of visibleIds.slice(view.start,view.end)){wanted.add(id);let card=collectionCards.get(id);if(!card){card=collectionMemberCard(collectionDetails.get(id),visibleIds);collectionCards.set(id,card);}grid.append(card);}
-  for(const [id,card] of collectionCards)if(!wanted.has(id)){retireArtwork(card.querySelector(".poster"));collectionCards.delete(id);}
-  target.replaceChildren(grid);
-  if(!visibleIds.length)target.append(node("p",collectionLoaded<collectionView.media_ids.length?uiText("Chargement des vidéos…"):uiText("Aucune vidéo. Ajoutez des vidéos ou modifiez le filtre."),"muted"));
-  if(focused)[...grid.children].find(card=>card.dataset.mediaId===focused)?.focus({preventScroll:true});
+  if(!visibleIds.length){
+    target.replaceChildren(node("p",collectionLoaded<collectionView.media_ids.length?uiText("Chargement des vidéos…"):uiText("Aucune vidéo. Ajoutez des vidéos ou modifiez le filtre."),"muted"));
+    return;
+  }
+  let grid=collectionGrid();
+  if(!grid){
+    grid=node("div",undefined,"virtual-window");
+    target.replaceChildren(grid);
+  }
+  grid.style.top=view.top+"px";
+  grid.style.gridTemplateColumns="repeat("+view.columns+",minmax(0,1fr))";
+  grid.style.gridAutoRows=view.gridRowHeight+"px";
+  reconcilePosterWindow(grid,visibleIds.slice(view.start,view.end),id=>collectionMemberCard(collectionDetails.get(id),visibleIds));
 }
 function collectionMemberCard(m,visibleIds){
   const view=collectionView,kind=collectionKind,scope=collectionScope();
@@ -515,11 +554,25 @@ function collectionMemberCard(m,visibleIds){
 }
 function appendCollectionMember(m,visibleIds,target=$("collection-members")){target.append(collectionMemberCard(m,visibleIds));}
 let pickerSelection=new Set(),pickerItems=[],pickerGeneration=0,pickerSearchTimer=null;
+function resetPickerResults(){
+  const container=$("picker-items");
+  for(const poster of container.querySelectorAll(".poster"))retireArtwork(poster);
+  container.replaceChildren();
+  pickerItems=[];
+}
+function discardPicker(){
+  pickerGeneration++;
+  clearTimeout(pickerSearchTimer);
+  pickerSelection.clear();
+  resetPickerResults();
+}
 async function pickerPage(){
  const view=collectionView,epoch=++pickerGeneration,context=collectionScope();
  if(!view)return;
- pickerItems=[];$("picker-items").replaceChildren(node("p",uiText("Chargement des vidéos…"),"muted"));$("picker-items").scrollTop=0;
- const filters={category:collectionKind==="saga"?"film":$("picker-category").value,q:$("picker-search").value,watched:$("picker-watched").value,genre:"",year:"",sort:"",available:""},ids=new Set();
+ resetPickerResults();
+ $("picker-items").append(node("p",uiText("Chargement des vidéos…"),"muted"));$("picker-items").scrollTop=0;
+ pickerCount();
+ const filters={category:collectionKind==="saga"?"film":$("picker-category").value,q:$("picker-search").value,watched:$("picker-watched").value,genre:"",year:"",sort:"title_asc",available:""},ids=new Set();
  const current=()=>epoch===pickerGeneration&&view===collectionView&&context===collectionScope()&&shellSection==="picker";
  for(let at=0;current();){
   const page=await libraryRead(catalogCommand(filters,at,false),current);if(!page)return;
@@ -531,25 +584,41 @@ async function pickerPage(){
  }
 }
 function renderPicker(){
- const container=$("picker-items");if($("picker-panel").hidden)return;
- const rect=container.getBoundingClientRect(),view=catalogWindow(pickerItems.length,Math.max(1,rect.width),176,container.scrollTop,container.clientHeight);
- const list=node("div",undefined,"picker-virtual");list.style.height=view.height+"px";
- const grid=node("div",undefined,"picker-window");grid.style.top=view.top+"px";grid.style.gridTemplateColumns="repeat("+view.columns+",minmax(0,1fr))";
- for(let index=view.start;index<view.end;index++){
-  const media=pickerItems[index],subtitle=[({film:uiText("Film"),serie:uiText("Série"),documentaire:uiText("Documentaire"),spectacle:uiText("Spectacle")})[media.category],media.year,media.season!=null?"S"+media.season:null,media.episode!=null?"E"+media.episode:null].filter(Boolean).join(" · ");
+  const container=$("picker-items");if($("picker-panel").hidden)return;
+  const rect=container.getBoundingClientRect(),view=catalogWindow(pickerItems.length,Math.max(1,rect.width),176,container.scrollTop,container.clientHeight);
+  if(!pickerItems.length){
+    container.replaceChildren(node("p",uiText("Aucune vidéo à ajouter pour ces filtres."),"muted"));
+    return;
+  }
+  let list=container.firstChild;
+  if(list?.className!=="picker-virtual"){
+    list=node("div",undefined,"picker-virtual");
+    list.append(node("div",undefined,"picker-window"));
+    container.replaceChildren(list);
+  }
+  const grid=list.firstChild;
+  list.style.height=view.height+"px";
+  grid.style.top=view.top+"px";
+  grid.style.gridTemplateColumns="repeat("+view.columns+",minmax(0,1fr))";
+  grid.style.gridAutoRows=view.gridRowHeight+"px";
+  const visible=new Map(pickerItems.slice(view.start,view.end).map(media=>[media.id,media]));
+  reconcilePosterWindow(grid,[...visible.keys()],id=>pickerCard(visible.get(id)));
+}
+function pickerCard(media){
+  const subtitle=[({film:uiText("Film"),serie:uiText("Série"),documentaire:uiText("Documentaire"),spectacle:uiText("Spectacle")})[media.category],media.year,media.season!=null?"S"+media.season:null,media.episode!=null?"E"+media.episode:null].filter(Boolean).join(" · ");
   const {tile,poster}=posterTile(media.title,subtitle,()=>{
     if(pickerSelection.has(media.id))pickerSelection.delete(media.id);else if(pickerSelection.size<1000)pickerSelection.add(media.id);
     tile.classList.toggle("selected",pickerSelection.has(media.id));tile.setAttribute("aria-pressed",String(pickerSelection.has(media.id)));pickerCount();
   });
-  tile.dataset.mediaId=media.id;tile.classList.toggle("selected",pickerSelection.has(media.id));tile.setAttribute("aria-pressed",String(pickerSelection.has(media.id)));grid.append(tile);
+  tile.dataset.mediaId=media.id;
+  tile.classList.toggle("selected",pickerSelection.has(media.id));
+  tile.setAttribute("aria-pressed",String(pickerSelection.has(media.id)));
   window.renderMediaProgress?.(poster,media);
   if(media.poster)observeArtwork(poster,media.id);
- }
- list.append(grid);container.replaceChildren(list);
- if(!pickerItems.length)container.append(node("p",uiText("Aucune vidéo à ajouter pour ces filtres."),"muted"));pickerCount();
+  return tile;
 }
 function pickerCount(){$("picker-selected").textContent=pickerSelection.size+uiText(" sélectionnée(s)")+(pickerSelection.size>=1000?uiText(" — maximum atteint"):"");$("picker-confirm").disabled=!pickerSelection.size;}
-function closePicker(){pickerGeneration++;clearTimeout(pickerSearchTimer);pickerSelection.clear();showCollectionPage("collection");renderCollectionMembers();}
+function closePicker(){showCollectionPage("collection");renderCollectionMembers();}
 $("picker-items").addEventListener("scroll",renderPicker,{passive:true});
 $("collection-add").onclick=async()=>{
  if(!collectionView||collectionKind==="series")return;
