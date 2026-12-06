@@ -6,15 +6,16 @@ Your video library, on your own network: a lightweight
 Linux server and a macOS Apple Silicon client, written primarily in Rust,
 plus a responsive web client.
 
-**Published versions · Mac 0.7.15 · server 0.7.12 · web 0.7.19 · themes 0.7.1.**
+**Published versions · Mac 0.7.15 · server 0.7.13 · web 0.7.20 · themes 0.7.1.**
 The mobile web navigation groups Home, Movies, TV shows and available downloads. The icons follow the active palette.
 Watch together tonight, library review, automatic next-episode downloads and intro/recap markers are available on the web and Mac.
 Your subtitle choice for a series is restored after reopening the app or tab.
 Open a saga or playlist to manage it. The video picker sorts titles from A to Z.
 Download a movie, episode, season or series before leaving. Play local copies
-with subtitles while the server is unavailable. The web client requires trusted
-HTTPS. Delete after watching defaults to on and can be changed in **Downloads**
-or **Settings**. [FR/EN notes](docs/releases/REL-0.7.15.md).
+with subtitles while the server is unavailable. Over trusted HTTPS, Chill Center manages web copies and removes them after
+watching by default. On the local HTTP address, files are
+saved to browser downloads. [Mac notes](docs/releases/REL-0.7.15.md) ·
+[Web and server notes](docs/releases/REL-WEB-0.7.20.md).
 
 ### Currently published packages
 
@@ -31,8 +32,8 @@ can update at 02:00 local time, outside playback and active jobs.
 | Component and published version | Package and instructions |
 | --- | --- |
 | Apple Silicon Mac 0.7.15, build 25 | [DMG installer](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.15/Chill-Center-0.7.15-macos-arm64.dmg), macOS 15+ |
-| ARM64 Linux server 0.7.12 | [Archive with installers](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/server-v0.7.12/Chill-Center-server-0.7.12-linux-aarch64.tar.gz), 64-bit systemd host |
-| Web client 0.7.19 | [Package with installer](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/web-v0.7.19/Chill-Center-web-0.7.19-install.zip), server 0.7.12 and trusted HTTPS for downloads |
+| ARM64 Linux server 0.7.13 | [Archive with installers](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/server-v0.7.13/Chill-Center-server-0.7.13-linux-aarch64.tar.gz), 64-bit systemd host |
+| Web client 0.7.20 | [Package with installer](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/web-v0.7.20/Chill-Center-web-0.7.20-install.zip), HTTP downloads with server 0.7.13 |
 | Independent themes 0.7.1 | [Pack with installer](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.3/Chill-Center-themes-0.7.1-install.zip), requires renderer 2 |
 
 Read the [verification/installation guide](docs/updates/GUIDE-EN.md) and
@@ -78,7 +79,7 @@ users are a goal, not a throughput guarantee for every bitrate.
 
 ### Linux server
 
-- Published package **0.7.12 targets Linux ARM64/AArch64, a 64-bit system with
+- Published package **0.7.13 targets Linux ARM64/AArch64, a 64-bit system with
   glibc 2.28 or newer for the binaries**. Raspberry Pi 3 B/B+ running 64-bit Linux
   is the target; a 32-bit ARM OS or Alpine/musl cannot use this package.
   The verified real configuration is Debian 13; another compatible distribution

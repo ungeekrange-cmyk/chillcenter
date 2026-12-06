@@ -4,16 +4,17 @@
 
 Votre vidéothèque, sur votre réseau : un serveur Linux léger et un client macOS Apple Silicon, principalement écrits en Rust, ainsi qu’un client web responsive.
 
-**Versions publiées · Mac 0.7.15 · serveur 0.7.12 · web 0.7.19 · thèmes 0.7.1.**
+**Versions publiées · Mac 0.7.15 · serveur 0.7.13 · web 0.7.20 · thèmes 0.7.1.**
 La navigation web mobile regroupe Accueil, Films, Séries et les téléchargements disponibles. Les pictogrammes suivent la palette active.
 Ce soir à deux, le bilan de la bibliothèque, le téléchargement de la suite et les repères d’intro et de récap sont disponibles sur le web et sur Mac.
 Le choix des sous-titres d’une série reste mémorisé après fermeture.
 Dans les sagas et listes de lecture, la fiche rassemble les actions de gestion. Le sélecteur d’ajout trie les titres de A à Z.
 Téléchargez un film, un épisode, une saison ou une série avant de partir. Les
 copies se lisent avec leurs sous-titres quand le serveur est indisponible.
-Le web exige une adresse HTTPS reconnue. La suppression après visionnage est
-activée par défaut et se règle dans **Téléchargements** ou **Configuration**.
-[Notes FR/EN](docs/releases/REL-0.7.15.md).
+En HTTPS reconnu, Chill Center gère les copies web et la suppression après
+visionnage, activée par défaut. Sur l’adresse HTTP du réseau local, le navigateur
+enregistre les fichiers dans ses téléchargements.
+[Notes Mac](docs/releases/REL-0.7.15.md) · [Notes web et serveur](docs/releases/REL-WEB-0.7.20.md).
 
 ### Paquets actuellement publiés
 
@@ -31,8 +32,8 @@ décrivent leur calendrier et priorité.
 | Composant et version publiée | Paquet et instructions |
 | --- | --- |
 | Mac Apple Silicon 0.7.15, build 25 | [Installateur DMG](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.15/Chill-Center-0.7.15-macos-arm64.dmg), macOS 15+ |
-| Serveur Linux ARM64 0.7.12 | [Archive avec installateurs](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/server-v0.7.12/Chill-Center-server-0.7.12-linux-aarch64.tar.gz), hôte 64 bits avec systemd |
-| Client web 0.7.19 | [Paquet avec installateur](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/web-v0.7.19/Chill-Center-web-0.7.19-install.zip), serveur 0.7.12 et HTTPS reconnu pour les téléchargements |
+| Serveur Linux ARM64 0.7.13 | [Archive avec installateurs](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/server-v0.7.13/Chill-Center-server-0.7.13-linux-aarch64.tar.gz), hôte 64 bits avec systemd |
+| Client web 0.7.20 | [Paquet avec installateur](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/web-v0.7.20/Chill-Center-web-0.7.20-install.zip), téléchargement HTTP avec le serveur 0.7.13 |
 | Thèmes indépendants 0.7.1 | [Pack avec installateur](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.3/Chill-Center-themes-0.7.1-install.zip), rendu 2 requis |
 
 Lire les [instructions de vérification et d’installation](docs/updates/GUIDE-FR.md)
@@ -76,7 +77,7 @@ Le serveur fournit les médias en HTTPS depuis le stockage configuré. **Aucun t
 
 ### Serveur Linux
 
-- Le paquet publié **0.7.12 cible Linux ARM64/AArch64, système 64 bits avec
+- Le paquet publié **0.7.13 cible Linux ARM64/AArch64, système 64 bits avec
   glibc 2.28 minimum pour les binaires**. Raspberry Pi 3 B/B+ avec Linux 64 bits
   est la cible ; un OS ARM 32 bits ou Alpine/musl ne convient pas à ce paquet.
   La configuration réelle vérifiée est Debian 13 ; une autre distribution
