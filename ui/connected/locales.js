@@ -150,6 +150,7 @@ Object.assign(chillEnglish,{
  "Masquer les options":"Hide options",
  "Fichier indisponible.":"File unavailable.",
  "Enregistrement non effectué. Votre saisie est conservée.":"Changes could not be saved. Your draft is still here.",
+ "Les fichiers HTTP sont enregistrés dans les téléchargements du navigateur.":"HTTP files are saved in your browser’s downloads.",
  "Ouvre Chill Center en HTTPS pour télécharger.":"Open Chill Center over HTTPS to download.",
  "Ouvrir la page HTTPS":"Open the HTTPS page",
  "Téléchargements":"Downloads",

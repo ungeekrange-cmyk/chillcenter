@@ -148,8 +148,6 @@
     }
 
     async function plan(context, id, scope) {
-      requireLocal();
-      if (!online()) throw new Error("Ouvrez Chill Center en HTTPS reconnu pour préparer les téléchargements.");
       keyFor(context, id);
       if (!["video", "season", "series"].includes(scope)) throw new Error("Sélection inconnue.");
       const items = [];
@@ -419,7 +417,10 @@
         if (command.action === "list") return list(context);
         requireLocal();
         switch (command.action) {
-          case "plan": return plan(context, command.media_id, command.scope);
+          case "plan": {
+            if (!online()) throw new Error("Ouvrez Chill Center en HTTPS reconnu pour préparer les téléchargements.");
+            return plan(context, command.media_id, command.scope);
+          }
           case "settings": return { enabled: await preference(context) };
           case "sync": return sync(context);
           case "segments": {

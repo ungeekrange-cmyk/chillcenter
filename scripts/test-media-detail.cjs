@@ -11,13 +11,15 @@ const {chromium,webkit}=require(process.env.CHILL_PREVIEW_NODE_MODULES?path.join
    const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('http://**',route=>route.abort());await page.route('https://**',route=>route.abort());
-   const installFixture=({web=false}={})=>{
+   const installFixture=({web=false,browserDownloads=false}={})=>{
     if(web)window.ChillBridge={};
     window.downloadCommands=[];
     const videos=Array.from({length:160},(_,i)=>({id:'video-'+i,title:'Video '+i,category:'film',year:2011,path:'Films/Attack the Block - - (2011) - - Vosta.mkv',overview:'Résumé synthétique. '.repeat(1200),genres:[],directors:[],cast:[],available:true,watched:false,poster:null}));
-    const state={stage:'connected',server_id:'synthetic',profile_id:'profile',profiles:[{id:'profile',name:'Test',revision:1}],library:{revision:1,video_root:null},theme:'dark',offline_downloads:true,playback_cache:{forward_mib:128,back_mib:64},player_presentation:{fullscreen_on_start:true}};
+    const state={stage:'connected',server_id:'synthetic',profile_id:'profile',profiles:[{id:'profile',name:'Test',revision:1}],library:{revision:1,video_root:null},theme:'dark',offline_downloads:true,capabilities:browserDownloads?['browser_downloads']:[],playback_cache:{forward_mib:128,back_mib:64},player_presentation:{fullscreen_on_start:true}};
     window.__TAURI__={core:{invoke:async(name,{command:c})=>{
-     if(name==='downloads_command'){window.downloadCommands.push(c.action);return {items:[],supported:!web};}
+     if(name==='downloads_command'){window.downloadCommands.push(c.action);
+      if(browserDownloads&&c.action==='plan')return {items:[{media:videos[1],version:'"v1"',bytes:4}]};
+      return {items:[],supported:!web};}
      if(c.action==='boot'||c.action==='refresh')return structuredClone(state);
      if(c.action==='catalog')return {items:videos.slice(c.offset,c.offset+48),has_more:c.offset+48<videos.length};
      if(c.action==='media_detail')return {media:videos.find(m=>m.id===c.media_id),revision:1};
@@ -79,7 +81,27 @@ const {chromium,webkit}=require(process.env.CHILL_PREVIEW_NODE_MODULES?path.join
    assert.equal(await feedback.isVisible(),true);
    assert.equal(await feedback.locator('a').getAttribute('href'),'https://chillcenter.test:8443/');
    assert.deepEqual(await plain.evaluate(()=>[...new Set(downloadCommands)]),['list']);
-   console.log('PASS '+name+': visible action, collapsed editor, modal scrolling, clear HTTPS entry from HTTP');
+   const native=await browser.newPage({acceptDownloads:true});
+   await native.addInitScript(installFixture,{web:true,browserDownloads:true});
+   await native.route('http://chillcenter.test/**',async route=>{
+    const request=route.request(),pathname=new URL(request.url()).pathname;
+    if(pathname==='/api/2026-10-14/profiles/profile/downloads/video-1/file'){
+     assert.equal(request.method(),'POST');
+     assert.equal(request.headers().origin,'http://chillcenter.test');
+     assert.equal(new URLSearchParams(request.postData()).get('version'),'"v1"');
+     return route.fulfill({body:'test',contentType:'application/octet-stream',headers:{'content-disposition':"attachment; filename*=UTF-8''Video.mp4"}});
+    }
+    const file=path.resolve(assets,pathname==='/'?'index.html':'.'+pathname);
+    if(!file.startsWith(assets+path.sep)||!fs.existsSync(file))return route.fulfill({status:404});
+    await route.fulfill({path:file});
+   });
+   await native.goto('http://chillcenter.test/');
+   await native.evaluate(async()=>{await window.chillReady;await window.catalogOpenMedia('video-1');});
+   const downloaded=native.waitForEvent('download');
+   await native.locator('#detail-download').click();
+   assert.equal((await downloaded).suggestedFilename(),'Video.mp4');
+   assert.deepEqual(await native.evaluate(()=>[...new Set(downloadCommands)]),['list','plan']);
+   console.log('PASS '+name+': detail UI, legacy HTTPS link and native HTTP download');
   }finally{await browser.close();}
  }
  assert.ok(tested,'No bundled browser available; no installation was attempted.');

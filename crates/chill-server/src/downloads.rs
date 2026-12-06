@@ -5,10 +5,10 @@ use crate::{
     media_stream::{FileVersion, open_indexed, range},
 };
 use axum::{
-    Json, Router,
+    Form, Json, Router,
     body::{Body, Bytes},
     extract::{Extension, Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
@@ -81,18 +81,23 @@ fn prune(values: &mut Sessions) {
 }
 #[allow(dead_code)]
 pub(crate) fn busy() -> bool {
-    sessions()
-        .lock()
-        .map(|mut s| {
-            prune(&mut s);
-            !s.values.is_empty()
-        })
-        .unwrap_or(true)
+    io_slots().available_permits() != MAX_SESSIONS
+        || sessions()
+            .lock()
+            .map(|mut s| {
+                prune(&mut s);
+                !s.values.is_empty()
+            })
+            .unwrap_or(true)
 }
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/profiles/{profile}/downloads/plan", get(plan))
+        .route(
+            "/profiles/{profile}/downloads/{media}/file",
+            post(save_file),
+        )
         .route("/profiles/{profile}/downloads/ahead", get(ahead))
         .route(
             "/profiles/{profile}/downloads/{media}/session",
@@ -296,12 +301,10 @@ async fn ahead(
 }
 
 async fn plan(
-    Extension(scheme): Extension<Scheme>,
     State(state): State<AppState>,
     Path(profile): Path<String>,
     Query(query): Query<PlanQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    https(scheme)?;
     if query.media_id.len() > 128 || !matches!(query.scope.as_str(), "video" | "season" | "series")
     {
         return Err(ApiError(StatusCode::BAD_REQUEST, "DOWNLOAD_PLAN_INVALID"));
@@ -524,12 +527,94 @@ fn range_response(
     cancelled: Arc<AtomicBool>,
     permit: OwnedSemaphorePermit,
 ) -> Response {
-    let file = Arc::new(file);
     let total = expected.size;
     let etag = expected.etag(revision);
-    let stream_expected = expected.clone();
+    Response::builder()
+        .status(StatusCode::PARTIAL_CONTENT)
+        .header("content-type", "application/octet-stream")
+        .header("accept-ranges", "bytes")
+        .header(
+            "content-range",
+            format!("bytes {start}-{}/{}", start + length - 1, total),
+        )
+        .header("content-length", length.to_string())
+        .header("etag", etag)
+        .header("cache-control", "no-store")
+        .body(file_body(file, expected, start, length, cancelled, permit))
+        .unwrap()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveFileForm {
+    version: String,
+}
+
+async fn save_file(
+    State(state): State<AppState>,
+    Path((profile, media)): Path<(String, String)>,
+    headers: HeaderMap,
+    Form(form): Form<SaveFileForm>,
+) -> Result<Response, ApiError> {
+    // The global origin middleware already validates the value against Host.
+    // Require it for this browser form so cross-site submissions without it fail too.
+    if !headers.contains_key(header::ORIGIN) {
+        return Err(ApiError(StatusCode::FORBIDDEN, "BROWSER_ORIGIN_REFUSED"));
+    }
+    if form.version.len() > 128 {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "DOWNLOAD_PLAN_INVALID"));
+    }
+    let (_, root, path, revision) = source(&state, profile, media).await?;
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("video");
+    let disposition = attachment(name);
+    let (file, version) = open_version(root, path).await?;
+    if form.version != version.etag(revision) {
+        return Err(ApiError(
+            StatusCode::PRECONDITION_FAILED,
+            "DOWNLOAD_CHANGED",
+        ));
+    }
+    let permit = io_slots()
+        .try_acquire_owned()
+        .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "DOWNLOAD_BUSY"))?;
+    let size = version.size;
+    Ok(Response::builder()
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(header::CONTENT_DISPOSITION, disposition)
+        .header(header::CONTENT_LENGTH, size)
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("x-content-type-options", "nosniff")
+        .body(file_body(file, version, 0, size, Arc::default(), permit))
+        .unwrap())
+}
+
+fn attachment(name: &str) -> String {
+    use std::fmt::Write;
+    let mut value = String::from("attachment; filename*=UTF-8''");
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.') {
+            value.push(char::from(byte));
+        } else {
+            write!(value, "%{byte:02X}").unwrap();
+        }
+    }
+    value
+}
+
+fn file_body(
+    file: File,
+    expected: FileVersion,
+    start: u64,
+    length: u64,
+    cancelled: Arc<AtomicBool>,
+    permit: OwnedSemaphorePermit,
+) -> Body {
+    let file = Arc::new(file);
     let stream = futures_util::stream::unfold(
-        (file, start, length, stream_expected, cancelled, permit),
+        (file, start, length, expected, cancelled, permit),
         |(file, offset, remaining, expected, cancelled, permit)| async move {
             if remaining == 0 {
                 return None;
@@ -577,19 +662,7 @@ fn range_response(
             }
         },
     );
-    Response::builder()
-        .status(StatusCode::PARTIAL_CONTENT)
-        .header("content-type", "application/octet-stream")
-        .header("accept-ranges", "bytes")
-        .header(
-            "content-range",
-            format!("bytes {start}-{}/{}", start + length - 1, total),
-        )
-        .header("content-length", length.to_string())
-        .header("etag", etag)
-        .header("cache-control", "no-store")
-        .body(Body::from_stream(stream))
-        .unwrap()
+    Body::from_stream(stream)
 }
 async fn subtitle(
     Extension(scheme): Extension<Scheme>,
@@ -700,6 +773,7 @@ mod tests {
     struct Fixture {
         _dir: tempfile::TempDir,
         app: Router,
+        http: Router,
         profile: String,
         other_profile: String,
         media: String,
@@ -746,6 +820,7 @@ mod tests {
         };
         Fixture {
             _dir: dir,
+            http: crate::api::router_http(state.clone()),
             app: router(state),
             profile,
             other_profile,
@@ -783,9 +858,72 @@ mod tests {
         (status, value, headers)
     }
 
+    async fn verify_http_attachment(f: &Fixture) {
+        let base = format!("/api/2026-10-14/profiles/{}/downloads", f.profile);
+        let plan = Request::builder()
+            .uri(format!("{base}/plan?media_id={}&scope=video", f.media))
+            .header("host", "localhost")
+            .body(Body::empty())
+            .unwrap();
+        let response = f.http.clone().oneshot(plan).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let plan: Value = serde_json::from_slice(&body).unwrap();
+        let version = plan["items"][0]["version"].as_str().unwrap();
+        let version = version.replace('"', "%22");
+        let post = |route: &str, version: &str, origin: Option<&str>| {
+            let mut request = Request::builder()
+                .method("POST")
+                .uri(format!("{base}/{}/{route}", f.media))
+                .header("host", "localhost")
+                .header("content-type", "application/x-www-form-urlencoded");
+            if let Some(origin) = origin {
+                request = request.header("origin", origin);
+            }
+            f.http.clone().oneshot(
+                request
+                    .body(Body::from(format!("version={version}")))
+                    .unwrap(),
+            )
+        };
+        for origin in [None, Some("http://unrelated.test"), Some("null")] {
+            assert_eq!(
+                post("file", &version, origin).await.unwrap().status(),
+                StatusCode::FORBIDDEN
+            );
+        }
+        let origin = Some("http://localhost");
+        assert_eq!(
+            post("file", "stale", origin).await.unwrap().status(),
+            StatusCode::PRECONDITION_FAILED
+        );
+        let response = post("file", &version, origin).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_DISPOSITION],
+            "attachment; filename*=UTF-8''Film.mp4"
+        );
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(body.as_ref(), f.bytes);
+        let session = Request::builder()
+            .method("POST")
+            .uri(format!("{base}/{}/session", f.media))
+            .header("host", "localhost")
+            .header("origin", "http://localhost")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::json!({"version":plan["items"][0]["version"],"device_id":uuid::Uuid::new_v4()}).to_string()))
+            .unwrap();
+        assert_eq!(
+            f.http.clone().oneshot(session).await.unwrap().status(),
+            StatusCode::UPGRADE_REQUIRED
+        );
+    }
+
     #[tokio::test]
-    async fn plan_session_range_cancel_and_offline_progress_are_profile_bound() {
+    async fn browser_attachment_and_offline_downloads_preserve_the_transfer_boundaries() {
         let f = fixture().await;
+        verify_http_attachment(&f).await;
         let base = format!("/api/2026-10-14/profiles/{}/downloads", f.profile);
         let (status, plan, _) = request(
             &f.app,

@@ -152,3 +152,6 @@ et profil après fermeture du client web ou Mac.
 [ADR-0052](ADR-0052-collection-detail-management.md), implémenté localement,
 1er décembre 2026. La gestion se fait dans la fiche du groupe, avec ajout en
 ordre alphabétique et conservation des cartes visibles lors du défilement.
+
+[ADR-0053](ADR-0053-http-browser-downloads.md), 6 décembre 2026.
+Le navigateur enregistre les vidéos en pièces jointes sur l’origine HTTP locale.

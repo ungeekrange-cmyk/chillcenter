@@ -585,6 +585,9 @@
         const context = offlineContext();
         if (!context) throw invalid("Choisissez un profil.");
         if (["plan", "start"].includes(args.command.action) && (conn.offline || !conn.downloads)) throw invalid("Le serveur ne propose pas de téléchargement.");
+        if (args.command.action === "plan" && !root.isSecureContext && conn.capabilities?.includes("browser_downloads")) {
+          return env.downloads.plan(context, args.command.media_id, args.command.scope);
+        }
         let device;
         if (args.command.action === "start") {
           if (typeof root.crypto?.randomUUID !== "function") throw invalid("Ouvre Chill Center en HTTPS pour télécharger.");

@@ -259,3 +259,5 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 - [BUG-0153](BUG-0153-subtitles-lost-after-close.md) — conservation du choix des sous-titres à la réouverture du lecteur.
 
 - [BUG-0154](BUG-0154-collection-actions-and-poster-scroll.md) — gestion depuis la fiche, sélecteur A–Z et jaquettes conservées pendant le défilement.
+
+- [BUG-0155](BUG-0155-http-video-downloads.md) — téléchargement depuis l’origine HTTP locale.

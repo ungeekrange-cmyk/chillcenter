@@ -4,12 +4,12 @@
     "sequence": 16
   },
   "server": {
-    "version": "0.7.12",
-    "sequence": 13
+    "version": "0.7.13",
+    "sequence": 14
   },
   "web": {
-    "version": "0.7.19",
-    "sequence": 20
+    "version": "0.7.20",
+    "sequence": 21
   },
   "themes": {
     "version": "0.7.1",

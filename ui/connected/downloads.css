@@ -8,7 +8,7 @@
 .download-group summary { cursor: pointer; }
 .download-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .download-row strong { flex: 1 1 12rem; }
-.download-notice:has(p:empty) button[hidden], .download-notice p:empty { display: none; }
+.download-notice [role="status"]:empty { display: none; }
 
 .download-poster {
   width: 2rem;
@@ -19,3 +19,5 @@
 
 .download-feedback { margin: 8px 0; color: var(--muted); font-size: 13px; }
 .download-feedback a, .download-notice a { color: var(--accent); }
+
+.browser-download-files { display: grid; gap: 6px; margin-block-start: 8px; max-height: 12rem; overflow: auto; }

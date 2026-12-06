@@ -28,7 +28,7 @@
   const storage = node("p", "", "muted");
   const list = node("div", undefined, "downloads-list");
   const jobs = node("div", undefined, "downloads-jobs");
-  const status = node("p", "", "muted");
+  const status = node("div", "", "muted");
   status.setAttribute("role", "status");
   const cancel = control("Annuler le téléchargement", () => guarded(() => command("cancel", { media_id: runningMedia })));
   cancel.hidden = true;
@@ -308,7 +308,7 @@
   }
 
   function downloadFeedback() {
-    const feedback = node("p", "", "download-feedback");
+    const feedback = node("div", "", "download-feedback");
     feedback.hidden = true;
     feedback.setAttribute("role", "status");
     return feedback;
@@ -334,8 +334,37 @@
     feedback.append(" ", link);
   }
 
+  function browserForm(item) {
+    const form = node("form");
+    form.method = "post";
+    const key = scope();
+    form.addEventListener("submit", event => { if (scope() !== key) event.preventDefault(); });
+    const path = "/api/2026-10-14/profiles/" + encodeURIComponent(state.profile_id)
+      + "/downloads/" + encodeURIComponent(item.media.id) + "/file";
+    form.action = path;
+    const version = node("input");
+    version.type = "hidden";
+    version.name = "version";
+    version.value = item.version;
+    const save = node("button", item.media.title + " · " + format(item.bytes), "secondary");
+    save.type = "submit";
+    form.append(version, save);
+    return form;
+  }
+
+  function showBrowserFiles(items, feedback) {
+    const message = label("Les fichiers HTTP sont enregistrés dans les téléchargements du navigateur.");
+    const target = feedback?.isConnected ? feedback : status;
+    reportDownload(message, target);
+    const files = node("div");
+    files.className = "browser-download-files";
+    for (const item of items) files.append(browserForm(item));
+    target.append(files);
+  }
+
   async function download(media, selection, feedback) {
-    if (web && !window.isSecureContext) { showHttpsHelp(feedback); return; }
+    const browserFiles = web && !window.isSecureContext;
+    if (browserFiles && !state.capabilities?.includes("browser_downloads")) { showHttpsHelp(feedback); return; }
     if (busy) return;
     busy = true;
     const key = scope();
@@ -343,6 +372,14 @@
       const plan = await command("plan", { media_id: media.id, scope: selection });
       if (key !== scope()) return;
       if (!plan.items?.length) { reportDownload(label("Aucune vidéo disponible à télécharger."), feedback); return; }
+      if (browserFiles) {
+        showBrowserFiles(plan.items, feedback);
+        if (selection === "video") {
+          const target = feedback?.isConnected ? feedback : status;
+          target.querySelector(".browser-download-files form").requestSubmit();
+        }
+        return;
+      }
       const total = plan.items.reduce((size, item) => size + item.bytes, 0);
       if (selection !== "video") {
         const summary = plan.items.length + " " + label("vidéos à télécharger") + " · " + format(total)

@@ -50,7 +50,7 @@ const routerFiles = [
   'crates/chill-server/src/ai_api.rs',
   'crates/chill-server/src/archive_api.rs',
   'crates/chill-server/src/export_jobs.rs'
-  , 'crates/chill-server/src/sync_api.rs', 'crates/chill-server/src/updates_api.rs'
+  , 'crates/chill-server/src/sync_api.rs', 'crates/chill-server/src/updates_api.rs', 'crates/chill-server/src/downloads.rs'
 ];
 const routerRoutes = new Map();
 for (const file of routerFiles) {

@@ -3612,7 +3612,7 @@
           "Playback"
         ],
         "operationId": "offlineDownloadPlan_get",
-        "description": "HTTPS. Résout une vidéo, une saison ou une série en entrées paginées avec identifiants stables, versions et tailles.",
+        "description": "Résout une vidéo, une saison ou une série en entrées paginées avec identifiants stables, versions et tailles.",
         "parameters": [
           {
             "name": "media_id",
@@ -3648,6 +3648,76 @@
         "responses": {
           "200": {
             "description": "Objet JSON items, skipped, next_offset. Chaque entrée contient media, version, bytes et series_key."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/profiles/{profile}/downloads/{media}/file": {
+      "parameters": [
+        {
+          "name": "profile",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "media",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Playback"
+        ],
+        "operationId": "browserDownloadFile_post",
+        "description": "Télécharge une pièce jointe par formulaire de même origine, sans bail de lecture. Disponible avec la capacité browser_downloads.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Octets exacts de la vidéo indexée",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
