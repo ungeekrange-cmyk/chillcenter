@@ -22,3 +22,12 @@ and manual edits are preserved.
 
 This package also fixes offline backup and automatic update scheduling, and
 supports browser downloads over local HTTP with web client 0.7.20.
+
+## Distribution
+
+Release signée du 7 décembre 2026. Séquence 15, source
+`cf6dc7b4a8bad3c7575dfe4b72c15b5fcf1c2510`. L’archive Linux ARM64 cible
+glibc 2.28 ou ultérieure. Les 16 fichiers publiés ont été vérifiés par taille
+et SHA-256 après téléversement.
+
+[Release GitHub](https://github.com/ungeekrange-cmyk/chillcenter/releases/tag/server-v0.7.14)
