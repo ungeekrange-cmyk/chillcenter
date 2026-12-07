@@ -221,7 +221,7 @@ pub(super) async fn run(
             }
         };
         let Some(candidate) =
-            chill_catalog::metadata::exact_automatic_candidate(&snapshot.media, &candidates)
+            chill_catalog::metadata::automatic_candidate(&snapshot.media, &candidates)
         else {
             bump(&service, &id, |j| {
                 j.processed += 1;
@@ -416,6 +416,7 @@ mod tests {
                 let candidate = Candidate {
                     id: 348,
                     title: "Alien".into(),
+                    original_title: String::new(),
                     year: Some(1979),
                     overview: String::new(),
                     poster: Some("https://image.tmdb.org/t/p/w342/fake.jpg".into()),
@@ -423,9 +424,18 @@ mod tests {
                 };
                 Ok(CandidateSearch {
                     candidates: if self.ambiguous {
-                        vec![candidate.clone(), candidate]
+                        vec![Candidate {
+                            year: Some(2024),
+                            ..candidate
+                        }]
                     } else {
-                        vec![candidate]
+                        vec![
+                            candidate.clone(),
+                            Candidate {
+                                id: 1000,
+                                ..candidate
+                            },
+                        ]
                     },
                     fallback_used: false,
                 })
@@ -1062,6 +1072,36 @@ mod tests {
                     .any(|window| window == secret.as_bytes())
             );
         }
+    }
+    #[tokio::test]
+    async fn post_scan_enrichment_queues_catalogue_without_manual_validation() {
+        use super::super::{ConfigureTmdb, CredentialType, configure, enqueue_auto_checked};
+        use axum::{Json, extract::State};
+
+        let f = fixture(2);
+        let _ = configure(
+            State(f.state.clone()),
+            Json(ConfigureTmdb {
+                credential_type: CredentialType::ApiKey,
+                credential: "0123456789abcdef0123456789abcdef".into(),
+                auto_enrich: true,
+                profile_id: Some(f.profile.clone()),
+            }),
+        )
+        .await
+        .unwrap();
+        // Inspect the persisted work list before the worker calls TMDB.
+        let _worker = f.state.tmdb_jobs.worker_gate.lock().await;
+        enqueue_auto_checked(f.state.clone()).await.unwrap();
+        let job = {
+            let jobs = f.state.tmdb_jobs.jobs.lock().unwrap();
+            assert_eq!(jobs.len(), 1);
+            jobs.values().next().unwrap().clone()
+        };
+        assert!(matches!(job.status, JobStatus::Queued));
+        assert_eq!(job.total, 2);
+        assert!(f.ids.iter().all(|id| job.media_ids.contains(id)));
+        f.state.tmdb_jobs.cancel(&job.job_id).unwrap();
     }
     #[tokio::test]
     async fn explicit_implicit_and_auto_3001_worklists_are_rejected_without_spawn_or_truncation() {

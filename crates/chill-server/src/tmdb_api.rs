@@ -8,7 +8,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use chill_domain::catalog_browser::BrowserQuery;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -716,46 +715,23 @@ fn bounded_optional_worklist<'de, D: serde::Deserializer<'de>>(
     Option::<List>::deserialize(deserializer).map(|value| value.map(|value| value.0))
 }
 async fn eligible_ids(state: &AppState, profile: &str) -> Result<Vec<String>, ApiError> {
-    let mut offset = 0;
-    let mut ids = Vec::new();
-    loop {
-        let profile = profile.to_owned();
-        let page = state
-            .database
-            .call(move |s| {
-                s.browse_catalog(
-                    &profile,
-                    &BrowserQuery {
-                        offset,
-                        limit: 100,
-                        grouped: false,
-                        available: Some(true),
-                        ..Default::default()
-                    },
-                )
-            })
-            .await?;
-        ids.extend(
-            page.items
-                .into_iter()
-                .filter(|m| m.tmdb_id.is_none() && !m.poster_custom && !m.series_manual)
-                .map(|m| m.id),
-        );
-        if ids.len() > MAX_WORKLIST {
-            return Err(ApiError(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "TMDB_JOB_TOO_LARGE",
-            ));
-        }
-        if !page.has_more {
-            break;
-        }
-        offset = offset.saturating_add(100);
+    let profile = profile.to_owned();
+    let ids = state
+        .database
+        .call(move |store| store.provider_pending_ids(&profile, MAX_WORKLIST + 1))
+        .await?;
+    if ids.len() > MAX_WORKLIST {
+        return Err(ApiError(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "TMDB_JOB_TOO_LARGE",
+        ));
     }
     Ok(ids)
 }
 pub async fn enqueue_auto(state: AppState) {
-    let _ = enqueue_auto_checked(state).await;
+    if let Err(ApiError(_, code)) = enqueue_auto_checked(state).await {
+        eprintln!("Mise en file de l’enrichissement TMDB impossible ({code}).");
+    }
 }
 async fn enqueue_auto_checked(state: AppState) -> Result<(), ApiError> {
     let Some(config) = stored_credential(&state)? else {
@@ -777,12 +753,12 @@ async fn enqueue_auto_checked(state: AppState) -> Result<(), ApiError> {
     Ok(())
 }
 #[cfg(test)]
-fn exact_candidate(
+fn automatic_candidate(
     media: &chill_catalog::model::Media,
     candidates: Vec<chill_catalog::metadata::Candidate>,
     fallback_used: bool,
 ) -> Option<chill_catalog::metadata::Candidate> {
-    chill_catalog::metadata::exact_automatic_candidate(
+    chill_catalog::metadata::automatic_candidate(
         media,
         &chill_catalog::metadata::CandidateSearch {
             candidates,
@@ -827,6 +803,7 @@ mod job_tests {
         chill_catalog::metadata::Candidate {
             id: 1,
             title: title.into(),
+            original_title: String::new(),
             year,
             overview: String::new(),
             poster: None,
@@ -834,14 +811,14 @@ mod job_tests {
         }
     }
     #[test]
-    fn exact_match_cleans_legacy_audio_video_suffixes() {
+    fn automatic_match_cleans_legacy_suffixes_and_uses_provider_order() {
         for (dirty, title) in [
             ("Attack the Block - - Vosta", "Attack the Block"),
             ("Birdman () - vost DDP 5 1", "Birdman"),
             ("Blade Runner 2049", "Blade Runner 2049"),
         ] {
             assert!(
-                exact_candidate(
+                automatic_candidate(
                     &media(dirty, Some(2014)),
                     vec![candidate(title, Some(2014))],
                     false,
@@ -849,20 +826,20 @@ mod job_tests {
                 .is_some()
             );
             assert!(
-                exact_candidate(
+                automatic_candidate(
                     &media(dirty, Some(2014)),
                     vec![candidate(title, Some(2014)), candidate(title, Some(2014))],
                     false,
                 )
-                .is_none()
+                .is_some()
             );
         }
     }
 
     #[test]
-    fn exact_match_refuses_ambiguity_and_year_mismatch() {
+    fn automatic_match_checks_year_and_accepts_equal_candidates() {
         assert!(
-            exact_candidate(
+            automatic_candidate(
                 &media("Alien!", Some(1979)),
                 vec![candidate("Alien", Some(1979))],
                 false,
@@ -870,7 +847,7 @@ mod job_tests {
             .is_some()
         );
         assert!(
-            exact_candidate(
+            automatic_candidate(
                 &media("Alien", Some(1979)),
                 vec![
                     candidate("Alien", Some(1979)),
@@ -878,10 +855,10 @@ mod job_tests {
                 ],
                 false,
             )
-            .is_none()
+            .is_some()
         );
         assert!(
-            exact_candidate(
+            automatic_candidate(
                 &media("Alien", Some(1979)),
                 vec![candidate("Alien", Some(1986))],
                 false,
@@ -890,23 +867,28 @@ mod job_tests {
         );
     }
     #[test]
-    fn exact_match_uses_dashed_fallback_only_when_provider_used_it() {
+    fn automatic_match_uses_dashed_fallback_only_when_provider_used_it() {
         let source = media(
             "Attack the Block - - (2011) - - Unknown release note",
             Some(2011),
         );
         let matched = vec![candidate("Attack the Block", Some(2011))];
-        assert!(exact_candidate(&source, matched.clone(), false).is_none());
-        assert!(exact_candidate(&source, matched, true).is_some());
+        assert!(automatic_candidate(&source, matched.clone(), false).is_none());
+        assert!(automatic_candidate(&source, matched, true).is_some());
 
-        // A primary exact match remains authoritative; a duplicate primary
-        // match stays ambiguous rather than falling through to the fallback.
+        // A compatible primary match remains authoritative even if the
+        // response to the fallback query also contains the shorter title.
         let candidates = vec![
             candidate("Attack the Block (2011) Unknown release note", Some(2011)),
             candidate("Attack the Block (2011) Unknown release note", Some(2011)),
             candidate("Attack the Block", Some(2011)),
         ];
-        assert!(exact_candidate(&source, candidates, true).is_none());
+        assert_eq!(
+            automatic_candidate(&source, candidates, true)
+                .unwrap()
+                .title,
+            "Attack the Block (2011) Unknown release note"
+        );
     }
     #[test]
     fn recovered_active_job_is_retryable_without_media_or_secret() {

@@ -7,6 +7,8 @@ use std::{future::Future, path::Path, time::Duration};
 pub struct Candidate {
     pub id: i64,
     pub title: String,
+    #[serde(skip)]
+    pub original_title: String,
     pub year: Option<i32>,
     pub overview: String,
     pub poster: Option<String>,
@@ -191,6 +193,15 @@ fn candidates_from_results(results: &Value, kind: &str) -> Vec<Candidate> {
             Some(Candidate {
                 id: r["id"].as_i64()?,
                 title: text(r, if kind == "tv" { "name" } else { "title" }).into(),
+                original_title: text(
+                    r,
+                    if kind == "tv" {
+                        "original_name"
+                    } else {
+                        "original_title"
+                    },
+                )
+                .into(),
                 year: text(
                     r,
                     if kind == "tv" {
@@ -211,47 +222,58 @@ fn candidates_from_results(results: &Value, kind: &str) -> Vec<Candidate> {
         .collect()
 }
 
-/// Select a provider candidate only on a unique exact automatic title match.
-/// If the provider reports that its bounded fallback query was used, the
-/// fallback label is considered only after there is no primary exact match.
-/// This keeps a duplicate or mismatched primary result ambiguous.
-fn exact_matches(media: &Media, candidates: &[Candidate], label: &str) -> Vec<Candidate> {
+fn compatible_candidates<'a>(
+    media: &Media,
+    candidates: &'a [Candidate],
+    label: &str,
+) -> Vec<&'a Candidate> {
     let kind = if media.category == "serie" {
         "tv"
     } else {
         "movie"
     };
-    let normalized = |value: &str| {
-        value
+    let title_key = |title: &str| {
+        crate::scanner::normalized(title)
             .chars()
             .filter(|c| c.is_alphanumeric())
-            .flat_map(char::to_lowercase)
             .collect::<String>()
     };
+    let label = title_key(label);
     candidates
         .iter()
         .filter(|candidate| {
-            candidate.kind == kind
-                && normalized(&candidate.title) == normalized(label)
+            !label.is_empty()
+                && candidate.id > 0
+                && candidate.kind == kind
                 && media.year.is_none_or(|year| candidate.year == Some(year))
+                && (title_key(&candidate.title) == label
+                    || title_key(&candidate.original_title) == label)
         })
-        .cloned()
         .collect()
 }
 
-pub fn exact_automatic_candidate(media: &Media, search: &CandidateSearch) -> Option<Candidate> {
-    let source_label = media.series.as_deref().unwrap_or(&media.title);
-    let primary = crate::scanner::title_for_search(source_label);
-    let primary_matches = exact_matches(media, &search.candidates, &primary);
-    if !primary_matches.is_empty() {
-        return (primary_matches.len() == 1).then(|| primary_matches.into_iter().next().unwrap());
+/// TMDB's ranking breaks ties between compatible results. With no source year,
+/// competing releases from different years need an explicit selection.
+pub fn automatic_candidate(media: &Media, search: &CandidateSearch) -> Option<Candidate> {
+    let primary = search_query(media, "");
+    let mut matches = compatible_candidates(media, &search.candidates, &primary);
+    if matches.is_empty() && search.fallback_used {
+        let source_label = if media.category == "serie" {
+            media.series.as_deref().unwrap_or(&media.title)
+        } else {
+            &media.title
+        };
+        let fallback = crate::scanner::title_for_search_fallback(source_label)?;
+        matches = compatible_candidates(media, &search.candidates, &fallback);
     }
-    if !search.fallback_used {
+    let mut years = matches.iter().filter_map(|candidate| candidate.year);
+    if media.year.is_none()
+        && let Some(year) = years.next()
+        && years.any(|other| other != year)
+    {
         return None;
     }
-    let fallback = crate::scanner::title_for_search_fallback(source_label)?;
-    let matches = exact_matches(media, &search.candidates, &fallback);
-    (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
+    matches.first().map(|candidate| (*candidate).clone())
 }
 
 async fn candidate_search_with<F, Fut>(
@@ -272,11 +294,10 @@ where
         }
         let candidates = candidates_from_results(&fetch(query).await?, kind);
         if index == 0 {
-            let primary =
-                crate::scanner::title_for_search(media.series.as_deref().unwrap_or(&media.title));
-            // A unique primary match wins, and multiple exact primary matches
-            // remain ambiguous. Only zero exact matches permit the one retry.
-            if !exact_matches(media, &candidates, &primary).is_empty() {
+            let primary = search_query(media, "");
+            // Only try the filename fallback when the primary query produced
+            // no compatible title. A different-year homonym still needs review.
+            if !compatible_candidates(media, &candidates, &primary).is_empty() {
                 return Ok(CandidateSearch {
                     candidates,
                     fallback_used: false,
@@ -675,7 +696,7 @@ impl Tmdb {
 
     pub async fn best(&self, media: &Media) -> Result<Option<Candidate>, String> {
         let search = self.candidates_for_job_with_context(media, "").await?;
-        Ok(exact_automatic_candidate(media, &search))
+        Ok(automatic_candidate(media, &search))
     }
 
     /// Fetch only the TV series, never episode-specific data.
@@ -921,8 +942,67 @@ mod tests {
         assert_eq!(candidates[0].year, Some(2005));
         assert_eq!(candidates[1].year, Some(2023));
     }
+    #[test]
+    fn automatic_lookup_uses_the_first_compatible_localized_or_original_title() {
+        let media = crate::scanner::parse_file(
+            Path::new("/nas"),
+            Path::new("/nas/Le Fabuleux Destin d'Amelie Poulain (2001).mkv"),
+        );
+        let candidates = candidates_from_results(
+            &serde_json::json!({"results":[
+                {"id": 10, "title":"Le Fabuleux Destin d’Amélie Poulain", "release_date":"2025-01-01"},
+                {"id": 11, "title":"Amélie", "original_title":"Le Fabuleux Destin d’Amélie Poulain", "release_date":"2001-04-25"},
+                {"id": 12, "title":"Le Fabuleux Destin d’Amélie Poulain", "release_date":"2001-05-01"}
+            ]}),
+            "movie",
+        );
+        let search = CandidateSearch {
+            candidates,
+            fallback_used: false,
+        };
+        assert_eq!(
+            automatic_candidate(&media, &search).map(|candidate| candidate.id),
+            Some(11)
+        );
+    }
+
+    #[test]
+    fn series_original_name_matches_and_an_undated_remake_remains_ambiguous() {
+        let mut media = crate::scanner::parse_file(
+            Path::new("/nas"),
+            Path::new("/nas/Séries/Ghosts S02E03.mkv"),
+        );
+        let candidates = candidates_from_results(
+            &serde_json::json!({"results":[
+                {"id": 20, "name":"Fantômes", "original_name":"Ghosts", "first_air_date":"2021-10-07"},
+                {"id": 21, "name":"Ghosts : Fantômes à la maison", "original_name":"Ghosts", "first_air_date":"2019-04-15"}
+            ]}),
+            "tv",
+        );
+        assert!(
+            serde_json::to_value(&candidates[0])
+                .unwrap()
+                .get("original_title")
+                .is_none()
+        );
+        let search = CandidateSearch {
+            candidates,
+            fallback_used: false,
+        };
+        assert!(automatic_candidate(&media, &search).is_none());
+
+        media.year = Some(2019);
+        assert_eq!(automatic_candidate(&media, &search).unwrap().id, 21);
+        media.year = Some(1980);
+        assert!(automatic_candidate(&media, &search).is_none());
+        media.year = Some(2019);
+        media.category = "film".into();
+        media.title = "Ghosts".into();
+        assert!(automatic_candidate(&media, &search).is_none());
+    }
+
     #[tokio::test]
-    async fn automatic_lookup_retries_only_after_no_primary_exact_match() {
+    async fn automatic_lookup_retries_only_after_no_primary_compatible_match() {
         let mut media = movie();
         media.title = "Attack the Block -- (2011) -- Audio -- VOSTA".into();
         media.year = Some(2011);
@@ -949,7 +1029,7 @@ mod tests {
         assert_eq!(calls, ["Attack the Block (2011)", "Attack the Block"]);
         assert!(search.fallback_used);
         assert_eq!(
-            exact_automatic_candidate(&media, &search).map(|candidate| candidate.title),
+            automatic_candidate(&media, &search).map(|candidate| candidate.title),
             Some("Attack the Block".into())
         );
 
@@ -973,7 +1053,7 @@ mod tests {
         .unwrap();
         assert_eq!(calls, [primary]);
         assert!(!search.fallback_used);
-        assert!(exact_automatic_candidate(&media, &search).is_none());
+        assert_eq!(automatic_candidate(&media, &search).unwrap().id, 1);
 
         let mut calls = Vec::new();
         let search = candidate_search_with(
@@ -990,7 +1070,7 @@ mod tests {
         .unwrap();
         assert_eq!(calls, [primary]);
         assert!(!search.fallback_used);
-        assert!(exact_automatic_candidate(&media, &search).is_some());
+        assert!(automatic_candidate(&media, &search).is_some());
 
         let mut calls = Vec::new();
         let _ = candidate_search_with(

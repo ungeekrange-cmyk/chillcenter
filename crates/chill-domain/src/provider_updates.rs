@@ -78,6 +78,29 @@ pub struct SeasonProviderSnapshot {
 }
 
 impl Store {
+    pub fn provider_pending_ids(&self, profile: &str, limit: usize) -> Result<Vec<String>, String> {
+        self.require_profile(profile)?;
+        let db_error = |_| "Lecture des fiches à enrichir impossible.".to_owned();
+        let limit = i64::try_from(limit).map_err(|_| "Limite d’enrichissement invalide.")?;
+        let mut statement = self
+            .personal
+            .prepare(
+                "SELECT i.stable_id
+             FROM media m JOIN cc_media_identity i ON i.legacy_id=m.id
+             WHERE json_extract(m.data,'$.available')=1
+               AND json_extract(m.data,'$.tmdb_id') IS NULL
+               AND COALESCE(json_extract(m.data,'$.poster_custom'),0)=0
+               AND COALESCE(json_extract(m.data,'$.series_manual'),0)=0
+             ORDER BY m.id LIMIT ?1",
+            )
+            .map_err(db_error)?;
+        statement
+            .query_map([limit], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error)
+    }
+
     /// Reads the raw provider record only for a short-lived server operation.
     /// Callers must return the result through `provider_apply_media`, which
     /// projects it to the safe profile DTO.
@@ -574,6 +597,40 @@ mod tests {
             tmdb_id: None,
         }
     }
+    #[test]
+    fn pending_provider_selection_is_bounded_and_preserves_manual_associations() {
+        let eligible = media("a.mkv", "First");
+        let later = media("f.mkv", "Second");
+        let mut matched = media("b.mkv", "Already matched");
+        matched.tmdb_id = Some(42);
+        let mut unavailable = media("c.mkv", "Unavailable");
+        unavailable.available = false;
+        let mut manual_poster = media("d.mkv", "Custom poster");
+        manual_poster.poster_custom = true;
+        let mut manual_series = media("e.mkv", "Manual series");
+        manual_series.series_manual = true;
+        let (store, profile) = store(vec![
+            eligible,
+            matched,
+            unavailable,
+            manual_poster,
+            manual_series,
+            later,
+        ]);
+
+        let first = store.stable_id("a.mkv").unwrap();
+        let second = store.stable_id("f.mkv").unwrap();
+        assert_eq!(
+            store.provider_pending_ids(&profile, 1).unwrap(),
+            [first.clone()]
+        );
+        assert_eq!(
+            store.provider_pending_ids(&profile, 3).unwrap(),
+            [first, second]
+        );
+        assert!(store.provider_pending_ids("missing profile", 1).is_err());
+    }
+
     #[test]
     fn unknown_homonyms_keep_two_complete_source_groups_and_scoped_edits() {
         let mut items = Vec::new();

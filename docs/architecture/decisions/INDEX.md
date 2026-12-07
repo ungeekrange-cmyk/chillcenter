@@ -158,3 +158,6 @@ Le navigateur enregistre les vidéos en pièces jointes sur l’origine HTTP loc
 
 [ADR-0055](ADR-0055-offline-backup-update-sandbox.md), 7 décembre 2026.
 Sauvegarde depuis la racine en lecture seule et échéances indépendantes.
+
+[ADR-0057](ADR-0057-tmdb-scan-match-order.md), 7 décembre 2026.
+Prise en compte du rang TMDB parmi les résultats compatibles après un scan.
