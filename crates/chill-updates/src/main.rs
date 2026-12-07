@@ -1107,31 +1107,56 @@ fn tick(config: &RootConfig) -> chill_updates::Result<()> {
             );
         }
     }
-    let attempts = store.update_scheduler(|state| {
-        due_attempts_for(
-            state,
-            OffsetDateTime::now_utc(),
-            offset,
-            &[Component::Server, Component::Web, Component::Themes],
-        )
-    })?;
-    let policies = store.read()?.policies;
-    for attempt in attempts {
-        let check = perform_check(config, attempt.component);
-        if matches!(check, Ok(CheckResult::Available))
-            && policies
-                .get(&attempt.component)
-                .is_some_and(|policy| policy.mode == PolicyMode::Automatic)
-        {
-            perform_apply(config, attempt.component, false, false, false, true)?;
-        } else if let Err(error) = check {
-            eprintln!(
-                "scheduled {} check deferred: {error}",
-                attempt.component.as_str()
-            );
-            let _ = store.update_scheduler(|state| {
-                record_retry(state, attempt.component, OffsetDateTime::now_utc())
-            });
+    run_scheduled_updates(
+        &store,
+        OffsetDateTime::now_utc(),
+        offset,
+        |component| perform_check(config, component),
+        |component| perform_apply(config, component, false, false, false, true),
+    )
+}
+
+fn run_scheduled_updates(
+    store: &StateStore,
+    now: OffsetDateTime,
+    offset: time::UtcOffset,
+    mut check: impl FnMut(Component) -> chill_updates::Result<CheckResult>,
+    mut apply: impl FnMut(Component) -> chill_updates::Result<()>,
+) -> chill_updates::Result<()> {
+    let mut snapshot = store.read()?;
+    let due = due_attempts_for(
+        &mut snapshot,
+        now,
+        offset,
+        &[Component::Server, Component::Web, Component::Themes],
+    )?;
+    for attempt in due {
+        let component = attempt.component;
+        // Admit each component just before running it. An interrupted or
+        // failed server operation must not consume the web client's schedule.
+        let due =
+            store.update_scheduler(|state| due_attempts_for(state, now, offset, &[component]))?;
+        if due.is_empty() {
+            continue;
+        }
+        let automatic = store
+            .read()?
+            .policies
+            .get(&component)
+            .is_some_and(|policy| policy.mode == PolicyMode::Automatic);
+        match check(component) {
+            Ok(CheckResult::Available) if automatic => {
+                if let Err(error) = apply(component) {
+                    eprintln!("scheduled {} install failed: {error}", component.as_str());
+                }
+            }
+            Ok(_) => {}
+            Err(error) => {
+                eprintln!("scheduled {} check deferred: {error}", component.as_str());
+                store.update_scheduler(|state| {
+                    record_retry(state, component, OffsetDateTime::now_utc())
+                })?;
+            }
         }
     }
     Ok(())
@@ -2135,6 +2160,47 @@ fn private_health_ip(ip: IpAddr) -> bool {
 #[cfg(test)]
 mod helper_tests {
     use super::*;
+
+    #[test]
+    fn failed_automatic_server_install_does_not_consume_the_web_schedule() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = StateStore::open(directory.path()).unwrap();
+        for component in [Component::Server, Component::Web] {
+            store
+                .compare_and_set_policy(component, 1, PolicyMode::Automatic, 2, 0)
+                .unwrap();
+        }
+        let now = OffsetDateTime::from_unix_timestamp(1_796_609_100).unwrap();
+        let mut installed = Vec::new();
+        run_scheduled_updates(
+            &store,
+            now,
+            time::UtcOffset::UTC,
+            |component| {
+                if component == Component::Server {
+                    let state = store.read().unwrap();
+                    assert!(
+                        state.components[&Component::Web]
+                            .last_scheduled_local_date
+                            .is_none()
+                    );
+                }
+                Ok(CheckResult::Available)
+            },
+            |component| {
+                installed.push(component);
+                if component == Component::Server {
+                    return Err(UpdateError::Invalid("synthetic backup error".into()));
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            installed,
+            [Component::Server, Component::Web, Component::Themes]
+        );
+    }
 
     #[test]
     fn availability_snapshot_restores_service_read_after_private_creation() {

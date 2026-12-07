@@ -99,9 +99,8 @@ pub fn is_local_address(address: std::net::IpAddr) -> bool {
     }
 }
 
-/// Refuse symlink components and unsafe service-directory ownership before opening SQLite/TLS.
-pub fn prepare_data_dir(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+fn validate_data_dir_ancestors(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
     validate_absolute(path)?;
     let mut current = PathBuf::new();
     for component in path.components() {
@@ -111,6 +110,9 @@ pub fn prepare_data_dir(path: &Path) -> Result<(), String> {
                 return Err("Le stockage local ne doit pas traverser un lien symbolique.".into());
             }
             Ok(metadata) => {
+                if !metadata.is_dir() {
+                    return Err("Un parent du stockage local n’est pas un dossier.".into());
+                }
                 let own = metadata.uid() == unsafe { libc::geteuid() } || metadata.uid() == 0;
                 let writable_without_sticky =
                     metadata.mode() & 0o022 != 0 && metadata.mode() & 0o1000 == 0;
@@ -122,6 +124,28 @@ pub fn prepare_data_dir(path: &Path) -> Result<(), String> {
             Err(_) => return Err("Stockage local inaccessible.".into()),
         }
     }
+    Ok(())
+}
+
+pub(crate) fn validate_existing_private_data_dir(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    validate_data_dir_ancestors(path)?;
+    let metadata = fs::symlink_metadata(path).map_err(|_| "Stockage local inaccessible.")?;
+    if !metadata.is_dir()
+        || metadata.uid() != unsafe { libc::geteuid() }
+        || metadata.mode() & 0o077 != 0
+    {
+        return Err(
+            "Le dossier de données doit être privé et appartenir au compte du service.".into(),
+        );
+    }
+    Ok(())
+}
+
+/// Refuse symlink components and unsafe service-directory ownership before opening SQLite/TLS.
+pub fn prepare_data_dir(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    validate_data_dir_ancestors(path)?;
     let existed = path.exists();
     fs::create_dir_all(path).map_err(|_| "Stockage local inaccessible.")?;
     let metadata = fs::symlink_metadata(path).map_err(|_| "Stockage local inaccessible.")?;

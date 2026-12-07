@@ -155,3 +155,6 @@ ordre alphabétique et conservation des cartes visibles lors du défilement.
 
 [ADR-0053](ADR-0053-http-browser-downloads.md), 6 décembre 2026.
 Le navigateur enregistre les vidéos en pièces jointes sur l’origine HTTP locale.
+
+[ADR-0055](ADR-0055-offline-backup-update-sandbox.md), 7 décembre 2026.
+Sauvegarde depuis la racine en lecture seule et échéances indépendantes.

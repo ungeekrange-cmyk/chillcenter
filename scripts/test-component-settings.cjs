@@ -93,6 +93,14 @@ const {chromium}=require(process.env.CHILL_PREVIEW_NODE_MODULES?process.env.CHIL
   assert.equal(await settings.getByRole('button',{name:'Installer maintenant',exact:true}).isDisabled(),true,'Discovery does not grant installation authority');
   await page.evaluate(async()=>{fixtureUpdates.server.operations=[{component:'web',kind:'check',status:'failed',result_code:'CHECK_FAILED'}];await chillUpdates.refresh(true);});
   assert.equal(await settings.getByRole('button',{name:'Installer maintenant',exact:true}).count(),0,'Failed recheck cannot expose a stale install hint');
+  await page.evaluate(async()=>{
+   fixtureUpdates.server.helper_available=true;
+   fixtureUpdates.server.operations=[{component:'web',kind:'install',status:'failed',result_code:'apply_failed'}];
+   await chillUpdates.refresh(true);
+  });
+  const webCard=settings.locator('[data-update-component="web"]');
+  await webCard.getByText('Installation non effectuée. La version actuelle est conservée.',{exact:true}).waitFor();
+  assert.equal(await webCard.getByRole('button',{name:'Installer maintenant',exact:true}).isEnabled(),true);
   assert.deepEqual(errors,[]);
   console.log("PASS component settings: Mac/web component checks without root helper, install only for newer detected versions, one-click Mac install, nonblocking requests, CAS, draft preservation and old-server fallback. Synthetic bridge only.");
  }finally{await browser.close();}

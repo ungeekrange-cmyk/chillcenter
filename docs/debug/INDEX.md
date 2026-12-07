@@ -261,3 +261,5 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 - [BUG-0154](BUG-0154-collection-actions-and-poster-scroll.md) — gestion depuis la fiche, sélecteur A–Z et jaquettes conservées pendant le défilement.
 
 - [BUG-0155](BUG-0155-http-video-downloads.md) — téléchargement depuis l’origine HTTP locale.
+
+- [BUG-0157](BUG-0157-automatic-update-backup-and-scheduling.md) — sauvegarde dans le service d’installation et indépendance des mises à jour planifiées.

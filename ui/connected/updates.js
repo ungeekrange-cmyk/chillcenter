@@ -27,10 +27,12 @@
  function operationFor(view,component){return (view?.operations||[]).filter(op=>op.component===component).at(-1);}
  function statusText(op,detected,available){
   if(op?.status==="pending")return t(resultLabels.PENDING);
-  if(op?.status==="running")return t(resultLabels.RUNNING);
+  if(op?.status==="running")return t(op.kind==="install"?"Installation en cours…":resultLabels.RUNNING);
   if(op?.status==="deferred_busy")return t(resultLabels[(op.result_code||"DEFERRED_BUSY_MANUAL").toUpperCase()]||resultLabels.DEFERRED_BUSY_MANUAL);
+  const result=(op?.result_code||op?.status||"").toUpperCase();
+  if(op?.status==="failed")return t(resultLabels[result]||resultLabels.FAILED);
   if(detected)return `${t("Version disponible")} : ${available.version}`;
-  const result=(op?.result_code||op?.status||"").toUpperCase();if(result==="AVAILABLE"&&!available)return t("Mise à jour détectée ; détails indisponibles. Réactualisez.");return t(resultLabels[result]||result);
+  if(result==="AVAILABLE"&&!available)return t("Mise à jour détectée ; détails indisponibles. Réactualisez.");return t(resultLabels[result]||result);
  }
  function createCard(scope,component){
   const card=node("div"),form=node("form",undefined,"inline"),select=node("select"),time=node("input"),save=node("button",t("Enregistrer")),check=node("button",t("Vérifier maintenant"),"secondary"),install=node("button",t("Installer maintenant")),status=node("p",undefined,"muted"),heading=node("h3"),next=node("p",undefined,"muted"),hint=node("p",undefined,"muted"),record={scope,component,card,form,select,time,save,check,install,status,heading,next,hint,inFlight:false,error:"",policy:null,canCheck:false,supported:false,busy:false};

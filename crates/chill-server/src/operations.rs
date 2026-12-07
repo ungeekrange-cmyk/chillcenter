@@ -3,7 +3,9 @@
 //! This is deliberately separate from the portable household archive.  It is
 //! an operator tool for one configured data root and never reads the video root.
 
-use crate::config::{LibrarySettings, ServerConfig, prepare_data_dir};
+use crate::config::{
+    LibrarySettings, ServerConfig, prepare_data_dir, validate_existing_private_data_dir,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -70,6 +72,22 @@ impl DataLock {
             .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(&path)
             .map_err(|_| "Verrou de données inaccessible.")?;
+        Self::lock(file)
+    }
+
+    fn for_backup(data_root: &Path) -> Result<Self, String> {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(data_root.join(LOCK_NAME));
+        match file {
+            Ok(file) => Self::lock(file),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::acquire(data_root),
+            Err(_) => Err("Verrou de données inaccessible.".into()),
+        }
+    }
+
+    fn lock(file: File) -> Result<Self, String> {
         let metadata = file
             .metadata()
             .map_err(|_| "Verrou de données inaccessible.")?;
@@ -118,9 +136,10 @@ pub fn ensure_no_pending(config: &ServerConfig) -> Result<(), String> {
 
 /// Create a complete operational backup and publish its manifest last.
 pub fn backup(config: &ServerConfig, config_path: &Path) -> Result<PathBuf, String> {
+    validate_existing_private_data_dir(&config.data_dir)?;
     preflight_existing_root(config)?;
-    let _lock = DataLock::acquire(&config.data_dir)?;
-    prepare_for_offline_operation(config)?;
+    let _lock = DataLock::for_backup(&config.data_dir)?;
+    refuse_pending_restore(config)?;
     backup_locked(config, config_path)
 }
 
@@ -131,14 +150,7 @@ fn backup_locked(config: &ServerConfig, config_path: &Path) -> Result<PathBuf, S
     private_new_dir(&destination)?;
 
     let mut entries = Vec::new();
-    let database = config.data_dir.join("catalog.sqlite");
-    let db_destination = destination.join("catalog.sqlite");
-    chill_domain::snapshot::coherent_snapshot(
-        &database,
-        &db_destination,
-        &AtomicBool::new(false),
-        MAX_DATABASE,
-    )?;
+    backup_database(&config.data_dir, &destination)?;
     entries.push(entry_for(&destination, "catalog.sqlite")?);
 
     copy_optional_small(
@@ -392,8 +404,39 @@ fn remove_journal(path: &Path) -> Result<(), String> {
     sync_dir(path.parent().ok_or("Journal de restauration invalide.")?)
 }
 
+fn backup_database(data_dir: &Path, destination: &Path) -> Result<(), String> {
+    // The exclusive data lock prevents a service writer from changing either
+    // file. Let SQLite recreate its shared-memory index in the backup staging
+    // directory. The source database and its directory can then be read-only.
+    let staging = destination.join(".sqlite-source");
+    private_new_dir(&staging)?;
+    let result = (|| {
+        let database = staging.join("catalog.sqlite");
+        copy_exact_private(&data_dir.join("catalog.sqlite"), &database, MAX_DATABASE)?;
+        let wal = data_dir.join("catalog.sqlite-wal");
+        match wal.symlink_metadata() {
+            Ok(_) => copy_exact_private(&wal, &staging.join("catalog.sqlite-wal"), MAX_DATABASE)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("Journal SQLite inaccessible.".into()),
+        }
+        chill_domain::snapshot::coherent_snapshot(
+            &database,
+            &destination.join("catalog.sqlite"),
+            &AtomicBool::new(false),
+            MAX_DATABASE,
+        )
+    })();
+    let cleanup =
+        fs::remove_dir_all(&staging).map_err(|_| "Nettoyage du snapshot impossible.".into());
+    result.and(cleanup)
+}
+
 fn prepare_for_offline_operation(config: &ServerConfig) -> Result<(), String> {
     prepare_data_dir(&config.data_dir)?;
+    refuse_pending_restore(config)
+}
+
+fn refuse_pending_restore(config: &ServerConfig) -> Result<(), String> {
     if journal_path(&config.data_dir)?.exists() {
         return Err("Restauration interrompue : exécutez --recover hors ligne.".into());
     }
@@ -943,6 +986,45 @@ mod tests {
         assert!(backup(&config, &config_path).is_err());
         assert!(!config.data_dir.join("backups").exists());
         drop(lock);
+    }
+
+    #[test]
+    fn backup_leaves_read_only_source_modes_alone_and_includes_wal_data() {
+        let (_temp, config, config_path) = fixture();
+        let data = &config.data_dir;
+        drop(DataLock::acquire(data).unwrap());
+        let database = data.join("catalog.sqlite");
+        let store = Store::open(&database).unwrap();
+        store.create_profile("Présent dans le WAL").unwrap();
+        let wal = data.join("catalog.sqlite-wal");
+        assert!(wal.metadata().unwrap().len() > 0);
+        let lock = data.join(LOCK_NAME);
+        fs::set_permissions(&lock, fs::Permissions::from_mode(0o400)).unwrap();
+        private_dir_all(&data.join("backups")).unwrap();
+        fs::set_permissions(data, fs::Permissions::from_mode(0o500)).unwrap();
+
+        let result = backup(&config, &config_path);
+        let mode = fs::symlink_metadata(data).unwrap().mode() & 0o777;
+        fs::set_permissions(data, fs::Permissions::from_mode(0o700)).unwrap();
+        drop(store);
+        assert_eq!(mode, 0o500);
+        assert_eq!(lock.metadata().unwrap().mode() & 0o777, 0o400);
+        let backup = result.unwrap();
+        let restored = Store::open_export_snapshot(&backup.join("catalog.sqlite")).unwrap();
+        assert!(
+            restored
+                .profiles()
+                .unwrap()
+                .iter()
+                .any(|profile| profile.name == "Présent dans le WAL")
+        );
+        assert!(!fs::read_dir(&backup).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".sqlite-")
+        }));
     }
 
     #[test]
