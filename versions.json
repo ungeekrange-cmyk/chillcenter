@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "mac": "0.7.16",
-  "server": "0.7.14",
-  "web": "0.7.21",
+  "mac": "0.7.17",
+  "server": "0.7.15",
+  "web": "0.7.22",
   "themes": "0.7.1",
   "api": "2026-10-14",
   "theme_format": 1,
