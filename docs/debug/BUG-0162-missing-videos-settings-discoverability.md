@@ -18,3 +18,8 @@ panneau.
 Le parcours Chrome sur un catalogue fictif a vérifié la sélection entre
 plusieurs pages, le filtrage, l’annulation, la protection contre une révision
 obsolète et la vérification d’un retrait après un HTTP 408.
+
+Après revue de la disposition, les actions affichent « Tout décocher » et
+« Retirer du catalogue ». Les boutons du scan et du lot gardent leurs libellés
+complets sur une ligne à 320, 390 et 430 px en français et en anglais. Le
+test vérifie aussi que décocher toutes les fiches laisse le catalogue intact.

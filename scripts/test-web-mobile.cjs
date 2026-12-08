@@ -35,7 +35,7 @@ async function routeFixture(page,root){
    if(p.endsWith('/preferences'))return json({audio_language:'en',subtitle_language:'en',autoplay_seconds:20});
    if(p==='/admin/scan')return json({running:false,count:null,last_error:null});
    if(p==='/admin/tmdb')return json({configured:true,auto_enrich:false});
-   if(p.endsWith('/unavailable'))return json({items:[],has_more:false,epoch:1});
+   if(p.endsWith('/unavailable'))return json({items:[{id:'missing-fixture',title:'Film manquant',relative_path:'Films/Manquant.mkv'}],has_more:false,epoch:1});
    if(p.endsWith('/catalog/revision'))return json({revision:'r1'});
    if(p.endsWith('/catalog/changes'))return json(req.postDataJSON().known_revision==='r1'?{revision:'r1',unchanged:true}:{revision:'r1',unchanged:false,reset:true,snapshot_id:'55555555-5555-4555-8555-555555555555',total:entries.length,items:entries.slice(0,100),deleted_ids:[],sagas:[saga],playlists:[playlist],series_revisions:{'tmdb:tv:123':1},season_metadata:{},has_more:true,next_offset:100});
    if(p.includes('/catalog/changes/'))return json({revision:'r1',items:entries.slice(Number(url.searchParams.get('offset'))),has_more:false,next_offset:null});
@@ -55,6 +55,29 @@ async function routeFixture(page,root){
   if(!file.startsWith(root+path.sep))return route.abort();
   try{return route.fulfill({body:await fs.readFile(file),contentType:({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.wasm':'application/wasm','.webmanifest':'application/manifest+json'})[path.extname(file)]||'application/octet-stream'});}catch{return route.fulfill({status:404,body:''});}
  });
+}
+async function checkLibraryButtons(page,language){
+ const card=page.locator('#unavailable-admin');
+ const check=card.locator('.missing-video-list input');
+ await check.check();
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:844});
+  await noOverflow(page,`settings ${language} ${width}px`);
+  for(const selector of ['#library-settings .actions','.missing-video-actions']){
+   const buttons=await page.locator(selector+' button').evaluateAll(elements=>elements.map(button=>{
+    const text=document.createRange();
+    text.selectNodeContents(button);
+    const style=getComputedStyle(button);
+    const width=button.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+    return {top:button.getBoundingClientRect().top,label:button.textContent,lines:text.getClientRects().length,
+      fits:text.getBoundingClientRect().width<=width+1};
+   }));
+   assert.equal(buttons.length,2);
+   assert.ok(buttons.every(button=>button.lines===1&&button.fits),JSON.stringify({width,language,buttons}));
+   assert.ok(Math.abs(buttons[0].top-buttons[1].top)<1,JSON.stringify({width,language,buttons}));
+  }
+ }
+ await page.setViewportSize({width:390,height:844});
 }
 async function noOverflow(page,label){
  const size=await page.evaluate(()=>({body:document.documentElement.scrollWidth,viewport:innerWidth}));
@@ -220,10 +243,14 @@ async function noOverflow(page,label){
   await page.locator('[data-mobile-config]').click();
   await page.waitForFunction(()=>!document.getElementById('admin-panel').hidden);await noOverflow(page,'configuration');
   assert.equal(await page.locator('#ai-settings').isVisible(),false);
+  await checkLibraryButtons(page,"fr");
   await page.locator('#configuration-categories [data-category=appearance]').click();
   await page.locator('#interface-language').selectOption('en');await page.waitForFunction(()=>document.documentElement.lang==='en');
   assert.match(await page.locator('[data-mobile-category=serie]').textContent(),/TV shows|Series/);
   assert.match(await page.locator('[data-mobile-more]').textContent(),/More/);
+  await page.locator('#configuration-categories [data-category=library]').click();
+  await checkLibraryButtons(page,"en");
+  await page.locator('#configuration-categories [data-category=appearance]').click();
   for(const theme of ['light','dark']){
    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);await noOverflow(page,`${theme} settings`);
   }

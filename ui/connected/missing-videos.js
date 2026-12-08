@@ -106,8 +106,8 @@
     allLabel.append(all, node("span", t("Tout sélectionner")));
     const count = node("span", "");
     count.setAttribute("role", "status");
-    const remove = action(t("Retirer la sélection"), removeSelection, "danger");
-    const clear = action(t("Vider la sélection"), () => {
+    const remove = action(t("Retirer du catalogue"), removeSelection, "danger");
+    const clear = action(t("Tout décocher"), () => {
       selected.clear();
       updateSelection();
     });
@@ -120,7 +120,7 @@
     pagination.append(range, previous, next);
     const toolbar = node("div", undefined, "missing-video-toolbar");
     const selection = node("div", undefined, "missing-video-selection");
-    const actions = node("div", undefined, "actions");
+    const actions = node("div", undefined, "missing-video-actions");
     selection.append(allLabel, count);
     actions.append(clear, remove);
     toolbar.append(selection, actions);

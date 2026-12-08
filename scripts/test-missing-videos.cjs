@@ -89,12 +89,14 @@ const { chromium } = require(process.env.CHILL_PREVIEW_NODE_MODULES
     await card.getByRole("button", { name: "Suivant" }).click();
     assert.equal(await rowChecks.count(), 12);
     assert.equal(await rowChecks.last().isChecked(), true);
-    await card.getByRole("button", { name: "Vider la sélection" }).click();
+    await card.getByRole("button", { name: "Tout décocher" }).click();
     assert.equal(await rowChecks.last().isChecked(), false);
+    await card.getByText("0 dans la sélection", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => missingFixture.requests), []);
     await card.getByRole("searchbox").fill("lot");
     await selectAll.check();
     await card.getByText("59 dans la sélection", { exact: true }).waitFor();
-    const remove = card.getByRole("button", { name: "Retirer la sélection" });
+    const remove = card.getByRole("button", { name: "Retirer du catalogue" });
     const modal = page.getByRole("dialog", { name: "Retirer 59 fiches du catalogue ?" });
     await remove.click();
     await modal.getByRole("button", { name: "Annuler" }).click();

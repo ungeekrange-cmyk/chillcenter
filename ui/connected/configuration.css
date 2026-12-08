@@ -1,10 +1,11 @@
 /* Keep the settings navigation and the current task in view together. */
 .configuration-header{display:grid;grid-template-columns:1fr minmax(12rem,20rem) auto;align-items:center;gap:12px;margin-bottom:20px;max-width:70rem}
 .configuration-header h1{margin:0}
+#admin-panel button,.missing-video-confirm button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #configuration-search{width:100%;min-width:0}
 .configuration-layout{display:grid;grid-template-columns:10.5rem minmax(0,1fr);gap:24px;align-items:start;max-width:70rem}
 #configuration-categories{position:sticky;top:24px;display:grid;justify-content:stretch;gap:4px}
-.configuration-category{position:relative;min-height:44px;background:transparent;color:var(--text);text-align:left;border:1px solid transparent;border-radius:8px;padding:8px 12px;font-weight:500;overflow-wrap:anywhere}
+.configuration-category{position:relative;min-height:44px;background:transparent;color:var(--text);text-align:left;border:1px solid transparent;border-radius:8px;padding:8px 12px;font-weight:500}
 .configuration-category:hover,.configuration-category.active{background:var(--raised);border-color:var(--line)}
 .configuration-category.active{font-weight:700}
 .configuration-category.active::before{content:"";position:absolute;inset:9px auto 9px 0;width:3px;background:var(--accent);border-radius:3px}
@@ -34,8 +35,8 @@
 @media(max-width:950px){.configuration-layout{grid-template-columns:9rem minmax(0,1fr);gap:16px}}
 @media(max-width:820px){
  .configuration-layout{display:block}
- #configuration-categories{position:static;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}
- .configuration-category{text-align:center;padding-inline:5px;font-size:.875rem}
+ #configuration-categories{position:static;display:flex;flex-wrap:wrap;margin-bottom:14px}
+ .configuration-category{flex:1 0 max(30%,8.6rem);min-width:min(100%,8.6rem);text-align:center;padding-inline:5px;font-size:.875rem}
  .configuration-category.active::before{inset:auto 12px 0;width:auto;height:3px}
  .configuration-header{grid-template-columns:minmax(0,1fr) auto}
  #configuration-title{font-size:clamp(23px,6vw,30px)}
@@ -44,9 +45,11 @@
  #admin-panel .admin-grid>section{padding:16px}
  .library-location-row{align-items:stretch;flex-direction:column}
 }
-@media(max-width:640px){
- #library-settings .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:8px}
- #library-settings button{min-height:44px;padding-inline:8px}
+#library-settings .actions{gap:8px}
+#library-settings button{min-height:44px}
+@media(max-width:360px){
+ #admin-panel .admin-grid>section{padding-inline:12px}
+ .missing-video-actions{gap:4px}
+ .missing-video-actions .secondary{padding-inline:4px}
 }
-@media(max-width:420px){#configuration-categories{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.tmdb-association-status.is-working::before{animation:none}}

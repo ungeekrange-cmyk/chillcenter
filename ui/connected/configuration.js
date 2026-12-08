@@ -61,7 +61,7 @@ if(typeof window!=="undefined"&&typeof document!=="undefined")(()=>{
   // Search labels and actions. Values of inputs (including secrets) stay out.
   return [...container.querySelectorAll("h2,h3,label,button,summary,option")]
    .filter(element=>!element.closest("#ai-settings[hidden], #library-audit[hidden], .missing-video-list, .audit-issues"))
-   .map(element=>element.textContent).join(" ");
+   .map(element=>element.getAttribute("aria-label")||element.textContent).join(" ");
  }
  function refresh(){
   const missingVideos=$("unavailable-admin");
