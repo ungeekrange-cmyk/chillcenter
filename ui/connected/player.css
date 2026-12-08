@@ -4,7 +4,7 @@
 #player-panel{width:100%;margin:0}
 body.player-open{background:transparent!important;overflow:hidden}
 html:has(body.player-open),body.player-open .app-shell,body.player-open .workspace,body.player-open main{background:transparent!important}
-body.player-open .sidebar{background:var(--bg);z-index:1001}
+body.player-open .sidebar{z-index:1001}
 body.player-open .app-topbar,body.player-open main>:not(#player-panel){display:none!important}
 #player-stage{position:fixed;inset:0 0 0 var(--sidebar-width);isolation:isolate;overflow:hidden;color:#fff;background:transparent;z-index:1000;outline:none}
 #native-video{position:absolute;inset:0;width:100%;height:100%;background:transparent;overflow:hidden}

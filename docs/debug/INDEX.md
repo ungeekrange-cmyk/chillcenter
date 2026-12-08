@@ -264,3 +264,4 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 
 - [BUG-0157](BUG-0157-automatic-update-backup-and-scheduling.md) — sauvegarde dans le service d’installation et indépendance des mises à jour planifiées.
 - [BUG-0159](BUG-0159-tmdb-scan-candidate-ranking.md) — correspondance automatique TMDB et préparation du lot après le scan.
+- [BUG-0160](BUG-0160-windowed-player-sidebar-contrast.md) — contraste de la barre latérale pendant la lecture en fenêtre sur Mac et sur le Web.

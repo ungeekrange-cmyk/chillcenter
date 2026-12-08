@@ -32,10 +32,12 @@ const root=process.env.CHILL_UI_ROOT||path.resolve(__dirname,".."),layoutOnly=Bo
     }}};
    });
    await page.goto("file://"+path.join(root,"ui/connected/index.html"));await page.evaluate(()=>window.chillReady);
+   await page.locator('.sidebar [data-category="film"]').click();
+   await page.locator("#media article .poster").first().waitFor();
    if(!layoutOnly){
     const expected=locale.startsWith("fr")?"fr":"en";
     assert.equal(await page.locator("html").getAttribute("lang"),expected);
-    assert.equal(await page.locator("#catalog-title").textContent(),expected==="fr"?"Toute la collection":"Entire library");
+    assert.equal(await page.locator("#catalog-title").textContent(),expected==="fr"?"Films":"Movies");
     assert.equal(await page.locator('#media article[data-media-id="fixture-0"] h2').textContent(),"Informations à compléter","metadata is never translated");
    }
    await page.evaluate(()=>openMedia("fixture-0"));await page.locator("#detail-play").click();
