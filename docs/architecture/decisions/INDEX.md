@@ -164,3 +164,6 @@ Prise en compte du rang TMDB parmi les résultats compatibles après un scan.
 
 [ADR-0056](ADR-0056-missing-video-batch-management.md), 7 décembre 2026.
 Sélection et retrait groupés des vidéos manquantes dans la bibliothèque.
+
+[ADR-0058](ADR-0058-configuration-navigation.md), 8 décembre 2026.
+Navigation de Configuration et regroupement des signalements dans Bibliothèque.

@@ -267,3 +267,4 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 - [BUG-0160](BUG-0160-windowed-player-sidebar-contrast.md) — contraste de la barre latérale pendant la lecture en fenêtre sur Mac et sur le Web.
 - [BUG-0161](BUG-0161-macos-github-upload-resume.md) — reprise des transferts macOS et vérification des fichiers GitHub.
 - [BUG-0158](BUG-0158-missing-video-batch-timeout.md) — vérifier le résultat d’un retrait groupé après expiration de la réponse.
+- [BUG-0162](BUG-0162-missing-videos-settings-discoverability.md) — Configuration et accès au retrait groupé des vidéos manquantes.

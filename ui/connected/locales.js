@@ -275,5 +275,16 @@ Object.assign(chillEnglish,{
  "Recommencer":"Start over",
  "Aucune proposition ne correspond à vos choix.":"No suggestions match your choices."
 });
+Object.assign(chillEnglish,{
+ "Emplacements vidéo":"Video locations",
+ "Outils du catalogue":"Library tools",
+ "Autres signalements":"Other findings",
+ "Épisodes absents des saisons":"Episodes missing from seasons",
+ "Adresse du serveur":"Server address",
+ "Scan du catalogue":"Library scan",
+ "1 fiche manquante":"1 missing entry",
+ "{0} fiches manquantes":"{0} missing entries"
+});
+
 if(typeof module!=="undefined")module.exports=chillEnglish;
 if(typeof globalThis!=="undefined")globalThis.chillEnglish=chillEnglish;

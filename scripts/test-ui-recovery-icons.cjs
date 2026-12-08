@@ -68,7 +68,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
   await page.evaluate(()=>fixture.holdSync=true);await page.locator('#media-dialog .conflict-recovery button').first().click();
   await page.locator('#media-dialog .dialog-close').click();await page.waitForFunction(()=>!document.querySelector('.conflict-recovery'));assert.equal(await page.locator('.conflict-recovery').count(),0,'Closing removes stale feedback before the held request completes');
   await page.evaluate(()=>{fixture.holdSync=false;fixture.syncPending({changed:false});});
-  await page.locator('#admin-toggle').click();await page.locator('#video-root').fill('/fixture/draft');
+  await page.locator('#admin-toggle').click();await page.locator('#library-locations > summary').click();await page.locator('#video-root').fill('/fixture/draft');
   await page.locator('#library-add-location').click();await page.locator('#library-add-location').click();
   await page.locator('#additional-library-locations input').nth(0).fill('/fixture/extra-one');await page.locator('#additional-library-locations input').nth(1).fill('/fixture/extra-two');
   await page.evaluate(()=>fixture.library={revision:2,video_root:'/fixture/server-changed',additional_video_roots:['/fixture/server-extra']});

@@ -190,7 +190,7 @@ $("reject-trust").onclick=()=>run({action:"disconnect"});
 $("server-switch").onclick=()=>run({action:"disconnect"});
 $("profile-switch").onchange=()=>selectProfile($("profile-switch").value);
 for(const id of ["create-first","create-admin","create-profile-menu"])$(id).onsubmit=async e=>{e.preventDefault();const name=e.currentTarget.elements.name.value;const r=await run({action:"create_profile",name});if(r){$(id).reset();$("profile-menu").open=false;}};
-$("admin-toggle").onclick=async()=>{if(!await stopPlayerForNavigation())return;shellShow("admin");const context=state.server_id+":"+state.profile_id,current=()=>context===state.server_id+":"+state.profile_id&&shellSection==="admin";$("admin-panel").hidden=false;if(state.downloads_only){window.configurationShow?.("downloads");return;}window.openMissingVideos?.();void syncCatalog();await pollScan();if(!current())return;window.openLibraryAudit?.();if(current())await window.refreshTmdbStatus?.();};
+$("admin-toggle").onclick=async()=>{if(!await stopPlayerForNavigation())return;shellShow("admin");const context=state.server_id+":"+state.profile_id,current=()=>context===state.server_id+":"+state.profile_id&&shellSection==="admin";$("admin-panel").hidden=false;window.scrollTo?.({top:0,behavior:"instant"});if(state.downloads_only){window.configurationShow?.("downloads");return;}window.openMissingVideos?.();void syncCatalog();await pollScan();if(current())await window.refreshTmdbStatus?.();};
 $("admin-close").onclick=()=>{$("admin-panel").hidden=true;clearTimeout(timer);};
 $("library-form").onsubmit=async e=>{e.preventDefault();let command;try{command=window.configurationLibraryCommand?.()||{action:"save_library",video_root:$("video-root").value.trim()||null,expected_revision:state.library.revision};}catch(error){message(error.message);return;}if(await run(command))message(uiText("Emplacements enregistrés sur le serveur."));};
 $("preferences-form").onsubmit=async e=>{e.preventDefault();if(await run({action:"save_preferences",audio_language:$("audio-language").value,subtitle_language:$("subtitle-language").value,autoplay_seconds:$("autoplay").value==="off"?null:Number($("autoplay").value)}))message(uiText("Préférences du profil enregistrées."));};
@@ -199,8 +199,24 @@ $("filter-form").onsubmit=e=>{e.preventDefault();offset=0;loadPage();};$("refres
 $("view-mode").onchange=()=>{catalogWindowKey="";renderCatalogWindow();};
 $("poster-size").oninput=()=>{document.documentElement.style.setProperty("--poster-size",$("poster-size").value+"px");catalogWindowKey="";renderCatalogWindow();};
 window.catalogFacets?.init({onChange:()=>{if(state.profile_id)loadPage(true);}});
-$("scan").onclick=async()=>{if(await run({action:"start_scan"},false))await pollScan();};
-async function pollScan(){clearTimeout(timer);const context=state.server_id+":"+state.profile_id,current=()=>state.stage==="connected"&&!$("admin-panel").hidden&&context===state.server_id+":"+state.profile_id;if(!current())return;const s=await libraryRead({action:"scan_status"},current);if(!current())return;if(!s){timer=setTimeout(pollScan,2000);return;}$("scan-status").textContent=s.running?uiText("Scan en cours…"):s.last_error||(s.count!==null?s.count+uiText(" vidéos découvertes."):uiText("Aucun scan lancé dans cette session serveur."));if(s.running)timer=setTimeout(pollScan,2000);else if(s.count!==null&&state.profile_id)await syncAfterMutation();}
+$("scan").onclick=async()=>{if(await run({action:"start_scan"},false))await pollScan(true);};
+async function pollScan(refreshMissing=false){
+ clearTimeout(timer);
+ const context=state.server_id+":"+state.profile_id;
+ const current=()=>state.stage==="connected"&&!$("admin-panel").hidden&&context===state.server_id+":"+state.profile_id;
+ if(!current())return;
+ const scan=await libraryRead({action:"scan_status"},current);
+ if(!current())return;
+ if(scan){
+  $("scan-status").textContent=scan.running?uiText("Scan en cours…"):scan.last_error||(scan.count!=null?scan.count+uiText(" vidéos découvertes."):"");
+ }
+ if(!scan||scan.running){
+  timer=setTimeout(()=>pollScan(refreshMissing),2000);
+  return;
+ }
+ if(refreshMissing)window.refreshMissingVideos?.(true);
+ if(scan.count!=null&&state.profile_id)await syncAfterMutation();
+}
 $("cancel-delete").onclick=()=>{$("confirm-delete").close();deleting=null;};
 $("confirm-delete").addEventListener("cancel",()=>{deleting=null;});
 $("confirm-delete-button").onclick=async()=>{if(!deleting)return;const p=deleting;$("confirm-delete").close();deleting=null;if(await run({action:"delete_profile",id:p.id,confirm_id:p.id})){window.dropProgressProfile?.(p.id);$("media").replaceChildren();if(state.profile_id)await loadPage();}};

@@ -220,6 +220,7 @@ async function noOverflow(page,label){
   await page.locator('[data-mobile-config]').click();
   await page.waitForFunction(()=>!document.getElementById('admin-panel').hidden);await noOverflow(page,'configuration');
   assert.equal(await page.locator('#ai-settings').isVisible(),false);
+  await page.locator('#configuration-categories [data-category=appearance]').click();
   await page.locator('#interface-language').selectOption('en');await page.waitForFunction(()=>document.documentElement.lang==='en');
   assert.match(await page.locator('[data-mobile-category=serie]').textContent(),/TV shows|Series/);
   assert.match(await page.locator('[data-mobile-more]').textContent(),/More/);

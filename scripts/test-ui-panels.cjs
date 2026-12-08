@@ -36,7 +36,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await page.locator('#collection-back').click();await page.locator('#collection-create-toggle').click();assert.equal(await page.locator('#collection-create').isVisible(),true);await page.locator('#collection-create-cancel').click();
   await page.locator('#show-playlists').click();await page.locator('#collections-list .poster-tile').waitFor();assert.equal(await page.locator('#collections-list .collection-mosaic-cell').count(),9,'a default list cover composes at most nine posters');
   await page.evaluate(()=>{window.syntheticPlaylist.poster='synthetic';});await page.locator('#show-playlists').click();await page.waitForFunction(()=>document.querySelector('#collections-list .poster img'));assert.ok((await page.evaluate(()=>window.testCalls.some(c=>c.action==='playlist_artwork'))),'custom list artwork must replace the mosaic');await page.locator('#collections-list .poster-tile').click();await page.locator('#collection-add').click();await page.locator('#picker-panel').waitFor({state:'visible'});
-  await page.locator('#picker-category').selectOption('documentaire');await page.waitForFunction(()=>pickerItems.length===25);
+  await page.locator('#picker-category').selectOption('documentaire');await page.waitForFunction(()=>pickerItems.length===23);
   assert.ok(await page.locator('#picker-items .poster-tile .poster').count()>0);assert.ok(await page.locator('#picker-items .poster-tile h2').first().textContent());
   const first=page.locator('#picker-items .poster-tile').first();await first.click();assert.equal(await first.getAttribute('aria-pressed'),'true');
   await page.locator('#picker-category').selectOption('serie');await page.waitForFunction(()=>pickerItems.length>0&&pickerItems.every(m=>m.category==='serie'));
@@ -48,6 +48,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await page.locator('#category').selectOption('documentaire');await page.waitForFunction(()=>catalogItems.every(m=>m.category==='documentaire'));
   await page.locator('#admin-toggle').click();
   try{await page.locator('#admin-panel').waitFor({state:'visible',timeout:5000});}catch(error){console.error('SYNTHETIC_ADMIN_STATE',await page.evaluate(()=>({stage:state.stage,scope:collectionScope(),baseline:catalogProfile,section:shellSection,busy,message:$('message').textContent,calls:window.testCalls.slice(-12).map(c=>c.action)})));throw error;}
+  await page.locator('#configuration-categories [data-category=playback]').click();
   await page.locator('#player-fullscreen-default').uncheck();await page.locator('#player-presentation-form button').click();
   await page.waitForFunction(()=>state.player_presentation.fullscreen_on_start===false);
   assert.deepEqual(errors,[]);console.log('PASS synthetic-browser profile-avatar/menu and full-page collections/back/plus/mosaic/custom-poster-search/category-filters/selection/local-setting; no native-video claim');

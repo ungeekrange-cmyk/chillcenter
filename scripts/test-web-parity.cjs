@@ -60,7 +60,16 @@ const Query=require('../web/src/catalog-query.js');
   const chooser=page.waitForEvent('filechooser');await page.locator('#detail-artwork').click();await(await chooser).setFiles({name:'fixture.png',mimeType:'image/png',buffer:image});
   await page.waitForFunction(()=>Boolean(document.querySelector('#detail-poster img')));
   await page.locator('#media-dialog .dialog-close').click();await page.locator('#admin-toggle').click();
-  assert.equal(await page.locator('.configuration-category[data-category="ai"]').count(),0);assert.equal(await page.locator('#ai-settings').isVisible(),false);assert.equal(await page.locator('#archive-admin').isVisible(),true);
+  assert.equal(await page.locator('.configuration-category[data-category="ai"]').count(),0);assert.equal(await page.locator('#ai-settings').isVisible(),false);assert.equal(await page.locator('#archive-admin').isVisible(),false);
+  await page.locator('#configuration-categories [data-category="server"]').click();
+  assert.equal(await page.locator('#archive-admin details').getAttribute('open'),null);
+  await page.locator('#archive-admin summary').click();
+  assert.equal(await page.locator('#archive-admin').getByRole('button',{name:'Exporter les informations'}).isVisible(),true);
+  await page.locator('#configuration-categories [data-category="appearance"]').click();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.locator('#admin-panel').evaluate(panel=>panel.scrollWidth<=panel.clientWidth+1),true);
+  assert.equal(await page.locator('#configuration-categories button').count(),6);
+  assert.equal(await page.locator('#configuration-categories button').first().evaluate(button=>button.offsetHeight>=44),true);
   // Select language through the actual persisted bridge, not by patching DOM text.
   await page.locator('#interface-language').selectOption('en');await page.waitForFunction(()=>document.documentElement.lang==='en');assert.equal(await page.locator('#interface-language').inputValue(),'en');
   assert(calls.some(c=>c.includes('/catalog/changes')));assert(calls.some(c=>c.startsWith('POST /admin/profiles/')&&c.endsWith('/tmdb')));assert(calls.some(c=>c.startsWith('PUT ')&&c.includes('/poster?expected_revision=')));

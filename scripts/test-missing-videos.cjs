@@ -21,14 +21,22 @@ const { chromium } = require(process.env.CHILL_PREVIEW_NODE_MODULES
       let epoch = 20;
       const view = { stage: "connected", server_id: "fixture", profile_id: "profile", profiles: [{ id: "profile", name: "Test", revision: 1 }],
         library: { revision: 1 }, theme: "dark", capabilities: ["library_audit"] };
-      const fixture = window.missingFixture = { requests: [], conflict: true, timeout: false };
+      const fixture = window.missingFixture = { requests: [], audits: [], conflict: true, timeout: false };
       window.__TAURI__ = { core: { invoke: async (name, { command }) => {
         if (name !== "ui_command") return {};
         const { action, offset = 0 } = command;
         if (action === "boot" || action === "refresh") return { ...view };
         if (action === "scan_status") return { running: false, count: null };
+        if (action === "start_scan") {
+          items.push({ id: "after-scan", title: "Fiche après le scan", relative_path: "Films/Scan.mkv" });
+          epoch++;
+          return { started: true };
+        }
         if (action === "resolve_appearance") return { ambiance: null, appearance: { mode: "off", manual: "winter" } };
-        if (action === "library_audit" && command.kind !== "unavailable") return { items: [], has_more: false, last_scan: 1796641031 };
+        if (action === "library_audit" && command.kind !== "unavailable") {
+          fixture.audits.push(command.kind);
+          return { items: [], has_more: false, last_scan: 1796641031 };
+        }
         if (action === "library_audit" || action === "unavailable") return {
           items: items.slice(offset, offset + 48), epoch, last_scan: 1796641031,
           last_scan_failed: false, has_more: offset + 48 < items.length,
@@ -63,12 +71,18 @@ const { chromium } = require(process.env.CHILL_PREVIEW_NODE_MODULES
     await page.goto("file://" + path.resolve(__dirname, "../ui/connected/index.html"));
     await page.evaluate(() => window.chillReady);
     await page.locator("#admin-toggle").click();
-    await page.locator('#configuration-categories button[data-category="library"]').click();
     const card = page.locator("#unavailable-admin");
-    await card.locator("summary").click();
     const rowChecks = card.locator(".missing-video-list input");
     await rowChecks.first().waitFor();
     assert.equal(await rowChecks.count(), 48);
+    assert.deepEqual(await page.evaluate(() => missingFixture.audits), []);
+    const audit = card.locator("#library-audit");
+    assert.equal(await audit.locator("select").isVisible(), false);
+    await audit.locator("summary").click();
+    await audit.locator("select").selectOption("missing_episodes");
+    await audit.getByText("Aucun signalement dans cette vue.").waitFor();
+    assert.equal(await audit.locator("option:checked").textContent(), "Épisodes absents des saisons");
+    await audit.locator("summary").click();
     const selectAll = card.getByRole("checkbox", { name: "Tout sélectionner" });
     await selectAll.check();
     await card.getByText("60 dans la sélection", { exact: true }).waitFor();
@@ -112,6 +126,8 @@ const { chromium } = require(process.env.CHILL_PREVIEW_NODE_MODULES
     await card.getByText("La fiche ne figure plus parmi les vidéos manquantes.", { exact: true }).waitFor();
     await card.getByText("Aucune vidéo manquante dans le catalogue.", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => missingFixture.requests.length), 3);
+    await page.locator("#scan").click();
+    await card.getByText("Fiche après le scan", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log("PASS missing videos: selecting across pages, search, cancellation, stale catalogue, batch, mobile layout and confirmed outcome after timeout.");
   } finally { await browser.close(); }

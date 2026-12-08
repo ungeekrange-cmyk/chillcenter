@@ -189,8 +189,11 @@ const server = http.createServer(async (req, res) => {
     }, { serverId, profile, episode });
     await offline.locator("#show-downloads").waitFor({ state: "hidden" });
     await offline.locator("#admin-toggle").click();
+    await offline.locator('#configuration-categories [data-category="downloads"]').click();
     await offline.locator("#download-settings").waitFor();
     assert.equal(await offline.locator("#download-settings input[type=checkbox]").isChecked(), false);
+    await offline.locator('#configuration-categories [data-category="library"]').click();
+    await offline.locator("#library-audit summary").click();
     await offline.locator("#library-audit select").selectOption("single_title_sagas");
     await offline.locator("#library-audit").getByText("Saga fixture").waitFor();
     await offline.locator("#show-duo").click();

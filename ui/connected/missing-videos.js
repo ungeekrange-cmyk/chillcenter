@@ -6,8 +6,10 @@
   const t = (text, ...values) => window.chillI18n.t(text, ...values);
   const scope = () => `${state.server_id}:${state.profile_id || ""}`;
   const normalize = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  let section, disclosure, scanNote, notice, content, dialog, refresh;
+  let section, scanNote, notice, content, dialog, refresh;
   let generation = 0, openedScope = "", removing = false;
+
+  const settingsOpen = () => shellSection === "admin" && !$("admin-panel").hidden && !state.downloads_only;
 
   function action(text, onclick, style = "secondary") {
     const control = node("button", text, style);
@@ -69,7 +71,8 @@
     }
     const audit = snapshot.audit;
     if (audit) {
-      scanNote.textContent = audit.last_scan_failed ? t("Dernier essai de scan incomplet.")
+      scanNote.textContent = audit.last_scan_failed ? (audit.failed_root
+        ? t("Dernier essai incomplet sur l’emplacement {0}.", audit.failed_root) : t("Dernier essai de scan incomplet."))
         : audit.last_scan == null ? t("Aucun scan terminé.")
           : t("Dernier scan terminé : {0}", new Date(audit.last_scan * 1000).toLocaleString());
     }
@@ -77,9 +80,9 @@
   }
 
   async function load() {
-    const request = ++generation, target = scope();
-    const current = () => request === generation && target === scope() && disclosure.open
-      && shellSection === "admin" && !$("admin-panel").hidden && !state.downloads_only;
+    openedScope = scope();
+    const request = ++generation, target = openedScope;
+    const current = () => request === generation && target === scope() && settingsOpen();
     scanNote.textContent = "";
     content.replaceChildren(node("p", t("Chargement…"), "muted"));
     const snapshot = await readSnapshot(current);
@@ -116,7 +119,11 @@
     const pagination = node("div", undefined, "missing-video-pagination");
     pagination.append(range, previous, next);
     const toolbar = node("div", undefined, "missing-video-toolbar");
-    toolbar.append(allLabel, count, clear, remove);
+    const selection = node("div", undefined, "missing-video-selection");
+    const actions = node("div", undefined, "actions");
+    selection.append(allLabel, count);
+    actions.append(clear, remove);
+    toolbar.append(selection, actions);
     let offset = 0, matches = items, refreshRequired = false;
 
     function updateSelection() {
@@ -125,7 +132,8 @@
       all.checked = matches.length > 0 && included === matches.length;
       all.indeterminate = included > 0 && !all.checked;
       all.disabled = removing || refreshRequired || !matches.length || (exceedsLimit && !all.checked);
-      clear.disabled = removing || refreshRequired || selected.size === 0;
+      clear.hidden = selected.size === 0;
+      clear.disabled = removing || refreshRequired;
       remove.disabled = removing || refreshRequired || selected.size === 0;
       count.textContent = t("{0} dans la sélection", selected.size);
       limitNote.hidden = !exceedsLimit && selected.size < maxSelection;
@@ -137,6 +145,7 @@
 
     function drawRows() {
       list.replaceChildren();
+      list.scrollTop = 0;
       rows.clear();
       for (const item of matches.slice(offset, offset + pageSize)) {
         const row = node("li"), label = node("label", undefined, "missing-video-check"), check = node("input");
@@ -199,7 +208,7 @@
         removing = false;
         refresh.disabled = false;
         if (current()) updateSelection();
-        else if (target === scope() && disclosure.open && shellSection === "admin") void load();
+        else window.refreshMissingVideos();
       }
       if (target === scope()) {
         invalidateFacetBase();
@@ -223,42 +232,38 @@
       }
       updateSelection();
     };
-    content.replaceChildren(search, toolbar, limitNote, list, pagination);
+    const filter = node("div", undefined, "missing-video-filter");
+    filter.append(search, node("span", items.length === 1 ? t("1 fiche manquante") : t("{0} fiches manquantes", items.length), "muted"));
+    content.replaceChildren(filter, toolbar, limitNote, list, pagination);
     drawRows();
   }
+
+  window.refreshMissingVideos = (afterScan = false) => {
+    if (afterScan) openedScope = "";
+    if (!section || section.hidden || !settingsOpen() || removing || openedScope === scope()) return;
+    notice.textContent = "";
+    void load();
+  };
 
   window.openMissingVideos = () => {
     if (!section) {
       section = node("section");
       section.id = "unavailable-admin";
       section.dataset.settingsCategory = "library";
-      disclosure = node("details");
-      const summary = node("summary");
-      summary.append(node("h2", t("Vidéos manquantes")));
+      const head = node("div", undefined, "missing-video-head");
       scanNote = node("p", "", "muted");
       notice = node("p", "");
       notice.setAttribute("role", "status");
       content = node("div");
-      refresh = action(t("Actualiser la liste"), () => { notice.textContent = ""; void load(); });
-      disclosure.append(summary, scanNote, refresh, notice, content);
-      disclosure.addEventListener("toggle", () => {
-        if (disclosure.open) void load();
-        else {
-          generation++;
-          notice.textContent = "";
-          content.replaceChildren();
-        }
-      });
-      section.append(disclosure);
+      refresh = action(t("Actualiser"), () => { notice.textContent = ""; void load(); });
+      refresh.setAttribute("aria-label", t("Actualiser la liste"));
+      head.append(node("h2", t("Vidéos manquantes")), refresh);
+      section.append(head, scanNote, notice, content);
       $("library-settings").after(section);
     }
-    if (openedScope !== scope()) {
-      openedScope = scope();
-      generation++;
-      notice.textContent = "";
-      disclosure.open = false;
-    } else if (disclosure.open) {
-      void load();
-    }
+    openedScope = "";
+    const audit = $("library-audit");
+    if (audit) audit.open = false;
+    window.refreshConfiguration?.();
   };
 })();

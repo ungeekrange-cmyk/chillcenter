@@ -37,7 +37,7 @@ const {chromium}=require(process.env.CHILL_PREVIEW_NODE_MODULES?process.env.CHIL
    }}};
   });
   await page.goto("file://"+path.resolve(__dirname,"../ui/connected/index.html"));await page.evaluate(()=>window.chillReady);
-  await page.locator("#admin-toggle").click();await page.locator('#configuration-categories button[data-category="general"]').click();
+  await page.locator("#admin-toggle").click();await page.locator('#configuration-categories button[data-category="server"]').click();
   const settings=page.locator("#update-settings");await settings.getByText("Client Mac : 0.7.0",{exact:true}).waitFor();
   assert.match(await settings.textContent(),/Client web · Serveur · 0.6.9/);
   assert.match(await settings.textContent(),/API : 2026-10-14/);
@@ -76,7 +76,7 @@ const {chromium}=require(process.env.CHILL_PREVIEW_NODE_MODULES?process.env.CHIL
   assert.match(await settings.textContent(),/Serveur : 0.6.0/);
   assert.equal(await settings.locator("form").count(),1,"Only unsupported server controls disappear");
   await page.goto("file://"+path.resolve(__dirname,"../ui/connected/index.html")+'?component-test=web#web');await page.evaluate(()=>window.chillReady);
-  await page.locator('#admin-toggle').click();await page.locator('#configuration-categories button[data-category="general"]').click();
+  await page.locator('#admin-toggle').click();await page.locator('#configuration-categories button[data-category="server"]').click();
   await settings.locator('form').first().waitFor();
   assert.equal(await settings.locator('form').count(),3,'The web client exposes server, web and theme checks');
   assert.equal(await settings.getByRole('button',{name:'Installer maintenant',exact:true}).count(),0,'No unchecked release gets an install control in web mode');

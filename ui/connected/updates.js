@@ -17,7 +17,7 @@
  if(typeof module!=="undefined")module.exports={visibleVersion,hasNewerVersion,commandForPolicy,isUnsupportedServerError};
  if(typeof document==="undefined")return;
  const t=text=>globalThis.chillI18n?.t(text)||text,section=node("section"),summary=node("div"),rows=node("div"),note=node("p",undefined,"muted");
- section.id="update-settings";section.dataset.settingsCategory="general";section.append(node("h2",t("Versions et mises à jour")),summary,rows,note);$("admin-panel").querySelector(".admin-grid").append(section);
+ section.id="update-settings";section.dataset.settingsCategory="server";section.append(node("h2",t("Versions et mises à jour")),summary,rows,note);$("admin-panel").querySelector(".admin-grid").append(section);
  const native=!window.ChillBridge;let localRefreshing=false,serverRefreshing=false,local=null,server=null,lastRefresh=0,macInstallBusy=false;
  const call=command=>window.__TAURI__.core.invoke("update_command",{command});
  const names={mac:"Client Mac",server:"Serveur",web:"Client web",themes:"Ambiances"};

@@ -168,7 +168,7 @@ function renderMediaAvailability(media){
  $("detail-availability").hidden=media.available;
  const locate=$("detail-locate");
  locate.hidden=media.available;
- locate.onclick=async()=>{$("media-dialog").close();await $("admin-toggle").onclick();window.configurationShow?.("library");};
+ locate.onclick=async()=>{$("media-dialog").close();await $("admin-toggle").onclick();window.configurationShowLocations?.();};
  const download=$("detail-download");
  if(download)download.disabled=!media.available;
 }

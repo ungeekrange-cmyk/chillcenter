@@ -51,7 +51,7 @@ const root=process.env.CHILL_UI_ROOT||path.resolve(__dirname,".."),layoutOnly=Bo
    assert.ok(dimensions.width<350&&dimensions.width>150,"poster columns restored: "+JSON.stringify(dimensions));
    assert.ok(Math.abs(dimensions.height/dimensions.width-1.5)<0.05,"portrait ratio restored: "+JSON.stringify(dimensions));
    if(!layoutOnly){
-    await page.locator("#admin-toggle").click();await page.locator('#configuration-categories [data-category="general"]').click();
+    await page.locator("#admin-toggle").click();await page.locator('#configuration-categories [data-category="appearance"]').click();
     await page.locator("#interface-language").selectOption(locale.startsWith("fr")?"en":"fr");
     const expected=locale.startsWith("fr")?"en":"fr";
     await page.waitForFunction(lang=>document.documentElement.lang===lang,expected);await page.evaluate(()=>window.chillReady);

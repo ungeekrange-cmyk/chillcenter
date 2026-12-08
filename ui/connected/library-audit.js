@@ -2,11 +2,11 @@
 (() => {
   const kinds = [
     ["duplicates", "Doublons probables"],
-    ["missing_episodes", "Épisodes manquants"],
+    ["missing_episodes", "Épisodes absents des saisons"],
     ["single_title_sagas", "Sagas à un seul titre"],
   ];
   const t = (key, ...args) => window.chillI18n.t(key, ...args);
-  let section, choices, status, results, kind = kinds[0][0], generation = 0;
+  let section, choices, results, kind = kinds[0][0], generation = 0, mountedContext;
 
   const context = () => `${state.server_id}:${state.profile_id}`;
   const active = () => Boolean(state.profile_id && !state.downloads_only && state.capabilities?.includes("library_audit"));
@@ -44,22 +44,13 @@
 
   async function load(offset = 0) {
     const request = ++generation, scope = context();
-    const current = () => request === generation && shellSection === "admin" && active() && scope === context();
+    const current = () => request === generation && shellSection === "admin" && !$("admin-panel").hidden && section.open && active() && scope === context();
     results.replaceChildren(node("p", t("Chargement…"), "muted"));
-    status.textContent = "";
     const page = await libraryRead({ action: "library_audit", kind, offset }, current);
     if (!current()) return;
     if (!page) {
       results.replaceChildren(button(t("Réessayer"), () => load(offset)));
       return;
-    }
-    status.textContent = page.last_scan == null
-      ? t("Aucun scan terminé.")
-      : t("Dernier scan terminé : {0}", new Date(page.last_scan * 1000).toLocaleString());
-    if (page.last_scan_failed) {
-      status.append(document.createTextNode(" " + (page.failed_root
-        ? t("Dernier essai incomplet sur l’emplacement {0}.", page.failed_root)
-        : t("Dernier essai de scan incomplet."))));
     }
     const refresh = { current, reload: () => load(offset) };
     const issues = node("ul", undefined, "audit-issues");
@@ -77,17 +68,14 @@
     }
   }
 
-  window.openLibraryAudit = () => {
+  window.mountLibraryAudit = parent => {
     if (!active()) {
-      generation++;
-      section?.remove();
-      section = null;
-      return false;
+      if (section) section.hidden = true;
+      return;
     }
     if (!section) {
-      section = node("section");
+      section = node("details", undefined, "settings-disclosure");
       section.id = "library-audit";
-      section.dataset.settingsCategory = "library";
       choices = node("select");
       for (const [value, label] of kinds) {
         const option = node("option", t(label));
@@ -98,13 +86,19 @@
       choices.onchange = () => { kind = choices.value; void load(); };
       const label = node("label", t("Signalements"));
       label.append(choices);
-      status = node("p", "", "muted");
-      status.setAttribute("role", "status");
       results = node("div");
-      section.append(node("h2", t("Bilan de la bibliothèque")), label, status, results);
-      $("admin-panel").querySelector(".admin-grid").append(section);
+      section.append(node("summary", t("Autres signalements")), label, results);
+      section.addEventListener("toggle", () => {
+        if (section.open && shellSection === "admin" && !$("admin-panel").hidden && active()) void load();
+      });
+      parent.append(section);
     }
-    void load();
-    return true;
+    if (mountedContext !== context()) {
+      mountedContext = context();
+      generation++;
+      section.open = false;
+      results.replaceChildren();
+    }
+    section.hidden = false;
   };
 })();
