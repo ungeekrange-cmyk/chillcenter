@@ -2,7 +2,7 @@
 
 [Français](GUIDE-FR.md) | **English**
 
-Mac release `mac-v0.7.15` provides Mac0.7.15/build25; `server-v0.7.14` publishes server0.7.14 and `web-v0.7.20` publishes web0.7.20 separately. Themes0.7.1 remain in `v0.7.3`. Publication performs no direct installation on an existing server.
+Mac release `mac-v0.7.16` provides Mac0.7.16/build26; `server-v0.7.14` publishes server0.7.14 and `web-v0.7.21` publishes web0.7.21 separately. Themes0.7.1 remain in `v0.7.3`. Publication performs no direct installation on an existing server.
 
 ## Four components
 
@@ -62,7 +62,7 @@ key is never distributed or stored in Git.
 
 ### Download and verify
 
-Use the complete distribution archives: v0.7.15 for Mac, server-v0.7.14 for the server, web-v0.7.20 for web, with themes0.7.1 in v0.7.3, not GitHub's automatically
+Use the complete distribution archives: mac-v0.7.16 for Mac, server-v0.7.14 for the server, web-v0.7.21 for web, with themes0.7.1 in v0.7.3, not GitHub's automatically
 generated source ZIP. Download the matching `.minisig` alongside each archive.
 Verify with an independently installed Minisign and the pinned public key below;
 do not establish trust merely from a key inside the downloaded archive.
@@ -75,7 +75,7 @@ tar -xzf Chill-Center-server-0.7.14-linux-aarch64.tar.gz
 
 The same verification applies to the Mac DMG, web install ZIP and themes install
 ZIP using their respective filenames. The Mac distribution is Apple Silicon
-only and the 0.7.15 DMG **requires macOS 15 Sequoia or newer**. Dependencies use
+only and the 0.7.16 DMG **requires macOS 15 Sequoia or newer**. Dependencies use
 pinned Sequoia inputs, and all 51 Mach-O minima were verified. Physical macOS
 15/26 execution has not yet been tested; static checks do not replace it.
 Historical: the 0.7.2 DMG required macOS 27+, despite its Rust 13.0 floor.
@@ -133,6 +133,12 @@ version collisions and network failures. A corrected system clock therefore
 cannot decrease the sequence. It signs locally and does not publish anything.
 Never modify a stable release in place; publish a new version.
 
+To upload a signed Mac release, run
+[publish-macos-release.py](../../scripts/publish-macos-release.py) with the asset
+directory and release notes. The script resumes the draft and verifies existing
+assets by size and SHA-256. The timeout is set individually for each file based
+on its size.
+
 Accepted sequences remain recorded after installation failure. A faulty package
 requires a new corrective release or verified local administrator recovery,
 not disabled signatures. Preserve old packages and private backups. Back up the
@@ -144,11 +150,11 @@ References: [contract](CONTRACT.md), [ADR0029](../architecture/decisions/ADR-002
 
 ## Offline downloads
 
-Mac 0.7.15 and web 0.7.20 can keep managed copies inside Chill Center.
+Mac 0.7.16 and web 0.7.21 can keep managed copies inside Chill Center.
 This web mode requires trusted HTTPS. On the local HTTP address, server 0.7.13 or later
-and web 0.7.20 save files to the browser’s downloads. Season and series pages
+and web 0.7.21 save files to the browser’s downloads. Season and series pages
 list the individual files.
-[Release notes](../releases/REL-WEB-0.7.20.md).
+[Release notes](../releases/REL-WEB-0.7.21.md).
 
 ## Home, collections and playback
 

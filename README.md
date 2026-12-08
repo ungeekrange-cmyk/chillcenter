@@ -4,7 +4,7 @@
 
 Votre vidéothèque, sur votre réseau : un serveur Linux léger et un client macOS Apple Silicon, principalement écrits en Rust, ainsi qu’un client web responsive.
 
-**Versions publiées · Mac 0.7.15 · serveur 0.7.14 · web 0.7.20 · thèmes 0.7.1.**
+**Versions publiées · Mac 0.7.16 · serveur 0.7.14 · web 0.7.21 · thèmes 0.7.1.**
 La navigation web mobile regroupe Accueil, Films, Séries et les téléchargements disponibles. Les pictogrammes suivent la palette active.
 Ce soir à deux, le bilan de la bibliothèque, le téléchargement de la suite et les repères d’intro et de récap sont disponibles sur le web et sur Mac.
 Le choix des sous-titres d’une série reste mémorisé après fermeture.
@@ -14,13 +14,13 @@ copies se lisent avec leurs sous-titres quand le serveur est indisponible.
 En HTTPS reconnu, Chill Center gère les copies web et la suppression après
 visionnage, activée par défaut. Sur l’adresse HTTP du réseau local, le navigateur
 enregistre les fichiers dans ses téléchargements.
-[Notes Mac](docs/releases/REL-0.7.15.md) · [Notes web](docs/releases/REL-WEB-0.7.20.md) · [Notes serveur](docs/releases/REL-SERVER-0.7.14.md).
+[Notes Mac et web](docs/releases/REL-0.7.16.md) · [Notes serveur](docs/releases/REL-SERVER-0.7.14.md).
 
 ### Paquets actuellement publiés
 
-**[Télécharger l’application Mac Apple Silicon v0.7.15 — DMG](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.15/Chill-Center-0.7.15-macos-arm64.dmg)** · [Notes FR/EN et paquets](https://github.com/ungeekrange-cmyk/chillcenter/releases/tag/v0.7.15)
+**[Télécharger l’application Mac Apple Silicon v0.7.16 — DMG](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/mac-v0.7.16/Chill-Center-0.7.16-macos-arm64.dmg)** · [Notes FR/EN et paquets](https://github.com/ungeekrange-cmyk/chillcenter/releases/tag/mac-v0.7.16)
 
-[Sources correspondantes et recettes de reconstruction du Mac](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/mac-v0.7.15/Chill-Center-0.7.15-corresponding-sources.tar.gz) : les bibliothèques du lecteur incluent FFmpeg sous **GPL-3.0-or-later**. Licences, signatures et instructions accompagnent la release.
+[Sources correspondantes et recettes de reconstruction du Mac](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/mac-v0.7.16/Chill-Center-0.7.16-corresponding-sources.tar.gz) : les bibliothèques du lecteur incluent FFmpeg sous **GPL-3.0-or-later**. Licences, signatures et instructions accompagnent la release.
 
 Mac, serveur, web et thèmes sont versionnés séparément dans
 [versions.json](versions.json). Les versions installées et les réglages de mise
@@ -31,13 +31,13 @@ décrivent leur calendrier et priorité.
 
 | Composant et version publiée | Paquet et instructions |
 | --- | --- |
-| Mac Apple Silicon 0.7.15, build 25 | [Installateur DMG](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.15/Chill-Center-0.7.15-macos-arm64.dmg), macOS 15+ |
+| Mac Apple Silicon 0.7.16, build 26 | [Installateur DMG](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/mac-v0.7.16/Chill-Center-0.7.16-macos-arm64.dmg), macOS 15+ |
 | Serveur Linux ARM64 0.7.14 | [Archive avec installateurs](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/server-v0.7.14/Chill-Center-server-0.7.14-linux-aarch64.tar.gz), hôte 64 bits avec systemd |
-| Client web 0.7.20 | [Paquet avec installateur](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/web-v0.7.20/Chill-Center-web-0.7.20-install.zip), téléchargement HTTP avec le serveur 0.7.13 ou ultérieur |
+| Client web 0.7.21 | [Paquet avec installateur](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/web-v0.7.21/Chill-Center-web-0.7.21-install.zip), téléchargement HTTP avec le serveur 0.7.13 ou ultérieur |
 | Thèmes indépendants 0.7.1 | [Pack avec installateur](https://github.com/ungeekrange-cmyk/chillcenter/releases/download/v0.7.3/Chill-Center-themes-0.7.1-install.zip), rendu 2 requis |
 
 Lire les [instructions de vérification et d’installation](docs/updates/GUIDE-FR.md)
-et les [notes de version et limites](docs/releases/REL-0.7.15.md). Les manifestes
+et les [notes de version et limites](docs/releases/REL-0.7.16.md). Les manifestes
 signés sont dans les releases propres à chaque composant. Le serveur existant
 n’est pas modifié directement par cette publication ; sa politique de mise à
 jour peut la détecter. La v0.6 et les anciens paquets
@@ -65,7 +65,7 @@ Le serveur fournit les médias en HTTPS depuis le stockage configuré. **Aucun t
 ### Client Mac
 
 - Mac **Apple Silicon (ARM64)** ; aucun paquet Intel n’est publié.
-- Le DMG **0.7.15 nécessite macOS 15 Sequoia minimum**, pour couvrir macOS
+- Le DMG **0.7.16 nécessite macOS 15 Sequoia minimum**, pour couvrir macOS
   15, 26 et 27, avec dépendances Sequoia figées et contrôlées avant signature.
   Les minima des 51 Mach-O, la signature et le montage du DMG ont été vérifiés.
   Les essais physiques sur macOS 15/26 restent non réalisés.

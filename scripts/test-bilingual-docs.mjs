@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { assertPublicText } from './build-public-site.mjs';
 
-const published = {mac:'0.7.15',server:'0.7.14',web:'0.7.20',themes:'0.7.1'};
+const published = {mac:'0.7.16',server:'0.7.14',web:'0.7.21',themes:'0.7.1'};
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pairs = [
   ['README.md', 'README.en.md'],
@@ -45,10 +45,10 @@ test('README distinguishes source versions from immutable published download pac
   for (const file of ['README.md', 'README.en.md']) {
     const text = await read(file);
     for (const name of packages) assert.ok(text.includes(`/${name})`), `${file}: stale package ${name}`);
-    assert.ok(text.includes(`/releases/tag/v${published.mac})`), `${file}: stale release link`);
+    assert.ok(text.includes(`/releases/tag/mac-v${published.mac})`), `${file}: stale release link`);
     const downloads = [...text.matchAll(/https:\/\/github\.com\/ungeekrange-cmyk\/chillcenter\/releases\/download\/([^/]+)\/([^\s)]+)/g)];
     for (const match of downloads) {
-      const expectedTag = /-corresponding-sources/.test(match[2]) ? `mac-v${published.mac}` : /Chill-Center-themes-/.test(match[2]) ? 'v0.7.3' : /Chill-Center-web-/.test(match[2]) ? `web-v${published.web}` : /Chill-Center-server-/.test(match[2]) ? `server-v${published.server}` : `v${published.mac}`;
+      const expectedTag = /Chill-Center-themes-/.test(match[2]) ? 'v0.7.3' : /Chill-Center-web-/.test(match[2]) ? `web-v${published.web}` : /Chill-Center-server-/.test(match[2]) ? `server-v${published.server}` : `mac-v${published.mac}`;
       assert.equal(match[1], expectedTag, `${file}: obsolete download release for ${match[2]}`);
     }
     assert.deepEqual([...new Set(downloads.map(match => match[2]))].sort(), [...packages].sort(), `${file}: unexpected package inventory`);
