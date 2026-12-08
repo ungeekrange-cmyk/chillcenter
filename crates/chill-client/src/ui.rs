@@ -2076,7 +2076,7 @@ impl UiClient {
                 expected_epoch,
                 confirmed,
             } => {
-                if !confirmed || media_ids.is_empty() || media_ids.len() > 48 {
+                if !confirmed || media_ids.is_empty() || media_ids.len() > 1_000 {
                     return Err(invalid("Confirmation ou sélection indisponible invalide."));
                 }
                 self.request(HttpMethod::POST,"/api/2026-10-14/admin/unavailable",Some(&json!({"media_ids":media_ids,"expected_epoch":expected_epoch,"confirmed":true})),&[],&[])

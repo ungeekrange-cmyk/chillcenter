@@ -266,3 +266,4 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 - [BUG-0159](BUG-0159-tmdb-scan-candidate-ranking.md) — correspondance automatique TMDB et préparation du lot après le scan.
 - [BUG-0160](BUG-0160-windowed-player-sidebar-contrast.md) — contraste de la barre latérale pendant la lecture en fenêtre sur Mac et sur le Web.
 - [BUG-0161](BUG-0161-macos-github-upload-resume.md) — reprise des transferts macOS et vérification des fichiers GitHub.
+- [BUG-0158](BUG-0158-missing-video-batch-timeout.md) — vérifier le résultat d’un retrait groupé après expiration de la réponse.

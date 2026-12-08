@@ -3,7 +3,6 @@
   const kinds = [
     ["duplicates", "Doublons probables"],
     ["missing_episodes", "Épisodes manquants"],
-    ["unavailable", "Vidéos indisponibles"],
     ["single_title_sagas", "Sagas à un seul titre"],
   ];
   const t = (key, ...args) => window.chillI18n.t(key, ...args);
@@ -46,7 +45,6 @@
   async function load(offset = 0) {
     const request = ++generation, scope = context();
     const current = () => request === generation && shellSection === "admin" && active() && scope === context();
-    const selectedKind = kind;
     results.replaceChildren(node("p", t("Chargement…"), "muted"));
     status.textContent = "";
     const page = await libraryRead({ action: "library_audit", kind, offset }, current);
@@ -65,24 +63,8 @@
     }
     const refresh = { current, reload: () => load(offset) };
     const issues = node("ul", undefined, "audit-issues");
-    const limit = selectedKind === "unavailable" ? 48 : 24;
-    for (const item of page.items) {
-      if (selectedKind === "unavailable") {
-        const row = node("li");
-        row.append(mediaLabel(item), node("p", item.relative_path, "muted"));
-        row.append(button(t("Retirer la référence"), async () => {
-          if (!confirm(t("Retirer « {0} » du catalogue ? Reprises, notes et états vus seront effacés pour tous les profils. Le fichier source reste intact.", item.title))) return;
-          await libraryRead({ action: "forget_unavailable", media_ids: [item.id], expected_epoch: page.epoch, confirmed: true }, current);
-          if (current()) {
-            await load(offset);
-            void syncAfterMutation();
-          }
-        }, "danger"));
-        issues.append(row);
-      } else {
-        issues.append(showIssue(item, refresh));
-      }
-    }
+    const limit = 24;
+    for (const item of page.items) issues.append(showIssue(item, refresh));
     if (issues.children.length) results.replaceChildren(issues);
     else results.replaceChildren(node("p", t("Aucun signalement dans cette vue."), "muted"));
     if (offset || page.has_more) {
@@ -122,7 +104,6 @@
       section.append(node("h2", t("Bilan de la bibliothèque")), label, status, results);
       $("admin-panel").querySelector(".admin-grid").append(section);
     }
-    $("unavailable-admin")?.remove();
     void load();
     return true;
   };

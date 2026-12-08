@@ -48,3 +48,21 @@ dialog[open] { overflow-y: auto; overscroll-behavior: contain; }
 .duo-poster { width: min(100%, 120px); aspect-ratio: 2 / 3; }
 .duo-grid h3, .duo-grid p { margin: 0; }
 .player-duo { color: white; }
+
+#unavailable-admin summary { cursor: pointer; }
+#unavailable-admin summary h2 { display: inline; }
+#unavailable-admin details[open] > summary { margin-block-end: 14px; }
+#unavailable-admin p:empty { display: none; }
+#unavailable-admin input[type="search"] { inline-size: min(100%, 32rem); margin-block: 10px 0; }
+.missing-video-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block: 12px; }
+.missing-video-toolbar > span { flex: 1 1 9rem; }
+.missing-video-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.missing-video-list li { border-bottom: 1px solid var(--line); }
+.missing-video-list .missing-video-check { width: 100%; padding: 10px 4px; }
+#unavailable-admin .missing-video-check { display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0; }
+.missing-video-check input[type="checkbox"] { width: auto; margin: 0; flex: none; }
+.missing-video-title { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.missing-video-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 14px; }
+.missing-video-pagination > span { margin-inline-end: auto; }
+.missing-video-confirm { width: min(90vw, 520px); }
+.missing-video-confirm .actions { justify-content: flex-end; }

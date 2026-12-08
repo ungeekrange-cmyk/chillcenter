@@ -161,3 +161,6 @@ Sauvegarde depuis la racine en lecture seule et échéances indépendantes.
 
 [ADR-0057](ADR-0057-tmdb-scan-match-order.md), 7 décembre 2026.
 Prise en compte du rang TMDB parmi les résultats compatibles après un scan.
+
+[ADR-0056](ADR-0056-missing-video-batch-management.md), 7 décembre 2026.
+Sélection et retrait groupés des vidéos manquantes dans la bibliothèque.

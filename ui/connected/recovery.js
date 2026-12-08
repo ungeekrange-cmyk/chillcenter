@@ -29,7 +29,7 @@ if(typeof window!=="undefined")(()=>{
     const fields=captureRecoveryFields(document),libraryDraft=window.captureLibraryDraft?.();state=fresh;render();window.restoreLibraryDraft?.(libraryDraft);restoreRecoveryFields(fields,document);return true;
    }
   };
-  if(command.action==="forget_unavailable")return {root:$("unavailable-admin"),label:"Actualiser les vidéos indisponibles",current:()=>current()&&!$("admin-panel").hidden,async reload(){await unavailableAdmin();return this.current();}};
+  if(command.action==="forget_unavailable")return null;
   return {root:document.querySelector("dialog[open]")||$("catalog-panel"),label:"Actualiser le catalogue",current,async reload(){await refreshCatalogue();return this.current();}};
  };
  window.offerConflictRecovery=(error,target)=>{

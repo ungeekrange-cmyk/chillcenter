@@ -15,7 +15,7 @@ async function run(command, update=true, progress="") {
   let result;try { result=await invoke(command);if(update)state=result; }
   catch(error){$("profile-switch").value=state.profile_id||"";message(error?.message||String(error));if(error?.status===404)setTimeout(async()=>{if(await run({action:"refresh"})){if(!state.profile_id)$("media").replaceChildren();}},0);return null;}
   finally{busy=false;document.body.removeAttribute("aria-busy");for(const [n,disabled] of disabledBefore)if(n.isConnected)n.disabled=disabled;if(update&&result)render();pager();}
-  if(result&&/^(create_playlist|rename_playlist|delete_playlist|add_playlist|remove_playlist_member|reorder_playlist|create_saga|rename_saga|delete_saga|add_saga|remove_saga_member|reorder_saga|saga_member_artwork|set_watched|set_rating|group_rating|edit_media|edit_series|forget_unavailable)$/.test(command.action)){invalidateFacetBase();await syncAfterMutation();}return result;
+  if(result&&/^(create_playlist|rename_playlist|delete_playlist|add_playlist|remove_playlist_member|reorder_playlist|create_saga|rename_saga|delete_saga|add_saga|remove_saga_member|reorder_saga|saga_member_artwork|set_watched|set_rating|group_rating|edit_media|edit_series)$/.test(command.action)){invalidateFacetBase();await syncAfterMutation();}return result;
 }
 function render(){
   window.recoveryContextChanged?.();
@@ -190,7 +190,7 @@ $("reject-trust").onclick=()=>run({action:"disconnect"});
 $("server-switch").onclick=()=>run({action:"disconnect"});
 $("profile-switch").onchange=()=>selectProfile($("profile-switch").value);
 for(const id of ["create-first","create-admin","create-profile-menu"])$(id).onsubmit=async e=>{e.preventDefault();const name=e.currentTarget.elements.name.value;const r=await run({action:"create_profile",name});if(r){$(id).reset();$("profile-menu").open=false;}};
-$("admin-toggle").onclick=async()=>{if(!await stopPlayerForNavigation())return;shellShow("admin");const context=state.server_id+":"+state.profile_id,current=()=>context===state.server_id+":"+state.profile_id&&shellSection==="admin";$("admin-panel").hidden=false;if(state.downloads_only){window.configurationShow?.("downloads");return;}void syncCatalog();await pollScan();if(!current())return;if(!window.openLibraryAudit?.())await unavailableAdmin();if(current())await window.refreshTmdbStatus?.();};
+$("admin-toggle").onclick=async()=>{if(!await stopPlayerForNavigation())return;shellShow("admin");const context=state.server_id+":"+state.profile_id,current=()=>context===state.server_id+":"+state.profile_id&&shellSection==="admin";$("admin-panel").hidden=false;if(state.downloads_only){window.configurationShow?.("downloads");return;}window.openMissingVideos?.();void syncCatalog();await pollScan();if(!current())return;window.openLibraryAudit?.();if(current())await window.refreshTmdbStatus?.();};
 $("admin-close").onclick=()=>{$("admin-panel").hidden=true;clearTimeout(timer);};
 $("library-form").onsubmit=async e=>{e.preventDefault();let command;try{command=window.configurationLibraryCommand?.()||{action:"save_library",video_root:$("video-root").value.trim()||null,expected_revision:state.library.revision};}catch(error){message(error.message);return;}if(await run(command))message(uiText("Emplacements enregistrés sur le serveur."));};
 $("preferences-form").onsubmit=async e=>{e.preventDefault();if(await run({action:"save_preferences",audio_language:$("audio-language").value,subtitle_language:$("subtitle-language").value,autoplay_seconds:$("autoplay").value==="off"?null:Number($("autoplay").value)}))message(uiText("Préférences du profil enregistrées."));};
@@ -200,16 +200,6 @@ $("view-mode").onchange=()=>{catalogWindowKey="";renderCatalogWindow();};
 $("poster-size").oninput=()=>{document.documentElement.style.setProperty("--poster-size",$("poster-size").value+"px");catalogWindowKey="";renderCatalogWindow();};
 window.catalogFacets?.init({onChange:()=>{if(state.profile_id)loadPage(true);}});
 $("scan").onclick=async()=>{if(await run({action:"start_scan"},false))await pollScan();};
-async function unavailableAdmin(at=0){
-  let panel=$("unavailable-admin");if(!panel){panel=document.createElement("section");panel.id="unavailable-admin";panel.append(node("h2",uiText("Vidéos indisponibles")),node("p",uiText("Retirer une entrée efface son historique de reprise, vu et notes. Aucun fichier NAS ne sera supprimé."),"muted"));$("admin-panel").querySelector(".admin-grid").append(panel);}
-  const context=state.server_id+":"+state.profile_id;
-  const page=await libraryRead({action:"unavailable",offset:at,limit:48},()=>context===state.server_id+":"+state.profile_id);if(!page||context!==state.server_id+":"+state.profile_id)return;
-  const selected=new Set(),list=node("div"),remove=node("button",uiText("Retirer la sélection"),"danger");
-  remove.onclick=async()=>{if(!selected.size||!confirm(uiText("Retirer ces références du catalogue ? Reprises, notes, vus et associations seront perdus pour tous les profils. Aucun fichier NAS ne sera supprimé.")))return;const r=await run({action:"forget_unavailable",media_ids:[...selected],expected_epoch:page.epoch,confirmed:true},false);if(r)await unavailableAdmin(at);};
-  for(const item of page.items||[]){const label=node("label"),check=node("input");check.type="checkbox";check.onchange=()=>{check.checked?selected.add(item.id):selected.delete(item.id);remove.disabled=!selected.size;};label.append(check,document.createTextNode(" "+item.title+" — "+item.relative_path));list.append(label);}remove.disabled=true;
-  const previous=node("button",uiText("Précédent"),"secondary"),next=node("button",uiText("Suivant"),"secondary");previous.disabled=at===0;next.disabled=!page.has_more;previous.onclick=()=>unavailableAdmin(Math.max(0,at-48));next.onclick=()=>unavailableAdmin(at+48);
-  panel.replaceChildren(node("h2",uiText("Vidéos indisponibles")),node("p",uiText("Retirer une référence efface les historiques associés dans tous les profils. Les fichiers NAS ne sont jamais supprimés. Une vidéo redevenue disponible est protégée."),"muted"),list,remove,previous,next);
-}
 async function pollScan(){clearTimeout(timer);const context=state.server_id+":"+state.profile_id,current=()=>state.stage==="connected"&&!$("admin-panel").hidden&&context===state.server_id+":"+state.profile_id;if(!current())return;const s=await libraryRead({action:"scan_status"},current);if(!current())return;if(!s){timer=setTimeout(pollScan,2000);return;}$("scan-status").textContent=s.running?uiText("Scan en cours…"):s.last_error||(s.count!==null?s.count+uiText(" vidéos découvertes."):uiText("Aucun scan lancé dans cette session serveur."));if(s.running)timer=setTimeout(pollScan,2000);else if(s.count!==null&&state.profile_id)await syncAfterMutation();}
 $("cancel-delete").onclick=()=>{$("confirm-delete").close();deleting=null;};
 $("confirm-delete").addEventListener("cancel",()=>{deleting=null;});
