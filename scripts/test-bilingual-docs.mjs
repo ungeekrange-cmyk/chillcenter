@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { assertPublicText } from './build-public-site.mjs';
 
-const published = {mac:'0.7.17',server:'0.7.15',web:'0.7.22',themes:'0.7.1'};
+const published = {mac:'0.7.18',server:'0.7.15',web:'0.7.23',themes:'0.7.1'};
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pairs = [
   ['README.md', 'README.en.md'],
