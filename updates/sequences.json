@@ -1,15 +1,15 @@
 {
   "mac": {
-    "version": "0.7.15",
-    "sequence": 16
+    "version": "0.7.16",
+    "sequence": 17
   },
   "server": {
     "version": "0.7.14",
     "sequence": 15
   },
   "web": {
-    "version": "0.7.20",
-    "sequence": 21
+    "version": "0.7.21",
+    "sequence": 22
   },
   "themes": {
     "version": "0.7.1",
