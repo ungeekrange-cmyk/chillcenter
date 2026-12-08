@@ -77,7 +77,7 @@ test('source component versions agree with crates, lockfile, Tauri, plist and re
   }
   for (const component of ['mac','server','web','themes']) {
     assert.equal(reservations[component].version,versions[component]);
-    assert.equal(reservations[component].sequence,({mac:18,server:16,web:23,themes:2})[component]);
+    assert.equal(reservations[component].sequence,({mac:19,server:16,web:24,themes:2})[component]);
   }
 });
 
