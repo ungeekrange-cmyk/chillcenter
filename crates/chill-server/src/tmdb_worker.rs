@@ -1,19 +1,19 @@
 //! Private provider seam; production always uses the fixed-host TMDB client.
 use super::{AppState, JobStatus, TmdbJobService, bump, provider};
 use chill_catalog::{
-    metadata::{Candidate, CandidateSearch, ProviderFailure, Tmdb},
+    metadata::{Candidate, ProviderFailure, Tmdb},
     model::Media,
 };
 use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc, time::Duration};
 
 type Request<'a, T> = Pin<Box<dyn Future<Output = Result<T, ProviderFailure>> + Send + 'a>>;
 pub(super) trait Provider: Send + Sync {
-    fn candidates(&self, media: Media) -> Request<'_, CandidateSearch>;
+    fn candidates(&self, media: Media) -> Request<'_, Vec<Candidate>>;
     fn enrich(&self, media: Media, candidate: Candidate, cache: PathBuf) -> Request<'_, Media>;
 }
 impl Provider for Tmdb {
-    fn candidates(&self, media: Media) -> Request<'_, CandidateSearch> {
-        Box::pin(async move { self.candidates_for_job_with_context(&media, "").await })
+    fn candidates(&self, media: Media) -> Request<'_, Vec<Candidate>> {
+        Box::pin(async move { self.candidates_for_job(&media, "").await })
     }
     fn enrich(&self, media: Media, candidate: Candidate, cache: PathBuf) -> Request<'_, Media> {
         Box::pin(async move {
@@ -220,9 +220,8 @@ pub(super) async fn run(
                 continue;
             }
         };
-        let Some(candidate) =
-            chill_catalog::metadata::automatic_candidate(&snapshot.media, &candidates)
-        else {
+        // The manual search shows the same candidates in provider order.
+        let Some(candidate) = candidates.into_iter().next() else {
             bump(&service, &id, |j| {
                 j.processed += 1;
                 j.ambiguous += 1;
@@ -366,7 +365,7 @@ mod tests {
         search_failures: AtomicUsize,
         detail_failures: AtomicUsize,
         permanent: bool,
-        ambiguous: bool,
+        no_results: bool,
         pause_after_search: Option<Arc<AtomicBool>>,
         detail_entered: Notify,
         detail_gate: Option<Arc<Semaphore>>,
@@ -378,7 +377,7 @@ mod tests {
                 search_failures: AtomicUsize::new(0),
                 detail_failures: AtomicUsize::new(0),
                 permanent: false,
-                ambiguous: false,
+                no_results: false,
                 pause_after_search: None,
                 detail_entered: Notify::new(),
                 detail_gate: None,
@@ -404,7 +403,7 @@ mod tests {
         }
     }
     impl Provider for Fake {
-        fn candidates(&self, media: Media) -> Request<'_, CandidateSearch> {
+        fn candidates(&self, media: Media) -> Request<'_, Vec<Candidate>> {
             Box::pin(async move {
                 self.record("search", &media);
                 if self.fail(&self.search_failures) {
@@ -415,30 +414,24 @@ mod tests {
                 }
                 let candidate = Candidate {
                     id: 348,
-                    title: "Alien".into(),
-                    original_title: String::new(),
-                    year: Some(1979),
+                    title: "Le Huitième Passager".into(),
+                    year: Some(1980),
                     overview: String::new(),
                     poster: Some("https://image.tmdb.org/t/p/w342/fake.jpg".into()),
                     kind: "movie".into(),
                 };
-                Ok(CandidateSearch {
-                    candidates: if self.ambiguous {
-                        vec![Candidate {
-                            year: Some(2024),
-                            ..candidate
-                        }]
-                    } else {
-                        vec![
-                            candidate.clone(),
-                            Candidate {
-                                id: 1000,
-                                ..candidate
-                            },
-                        ]
+                if self.no_results {
+                    return Ok(Vec::new());
+                }
+                Ok(vec![
+                    candidate.clone(),
+                    Candidate {
+                        id: 1000,
+                        title: "Alien".into(),
+                        year: Some(1979),
+                        ..candidate
                     },
-                    fallback_used: false,
-                })
+                ])
             })
         }
         fn enrich(
@@ -579,10 +572,10 @@ mod tests {
         assert!(!persisted.contains("credential"));
     }
     #[tokio::test]
-    async fn ambiguity_is_no_write_and_not_a_retryable_provider_failure() {
+    async fn empty_search_is_no_write_and_not_a_retryable_provider_failure() {
         let f = fixture(1);
         let provider = Arc::new(Fake {
-            ambiguous: true,
+            no_results: true,
             ..Default::default()
         });
         let (id, task) = launch(&f, provider.clone(), Arc::new(AtomicBool::new(false)));

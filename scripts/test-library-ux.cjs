@@ -3,6 +3,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.CHILL_CHROME_PATH});try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{
+  localStorage.setItem("chillcenter-interface-language","fr");
   const items=Array.from({length:160},(_,i)=>({id:'video-'+i,path:'Films/Film '+i+'.mkv',title:'Film '+i,category:'film',year:2025,genres:[],cast:[],directors:[],overview:i===1?'':'Résumé '+i,poster:i!==1?'poster':null,available:true,watched:false,rating:null,tmdb_id:null}));window.fixtureItems=items;
   const view={stage:'connected',server_id:'synthetic',profile_id:'profile',profiles:[{id:'profile',name:'Test',revision:1}],library:{revision:1},theme:'dark'};
   for(const [index,item] of items.slice(150,152).entries())Object.assign(item,{category:'serie',series:'Doctor Who',season:1,episode:index+1,tmdb_id:57243});
@@ -24,8 +25,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    if(c.action==='add_playlist'){generation++;playlist.media_ids.push(...c.media_ids);playlist.revision++;return {ok:true};}
    if(c.action==='artwork')return src(mirror.find(m=>m.id===c.media_id).poster==='new');
    if(c.action==='group_rating'){generation++;items.find(m=>m.id===c.media_id).rating=c.rating;return {ok:true};}
-   if(c.action==='tmdb_candidates'){const kind=items.find(m=>m.id===c.media_id).category==='serie'?'tv':'movie';if(window.delayTmdb)return new Promise(resolve=>window.releaseTmdb=()=>resolve({candidates:[{id:10,title:'Réponse tardive',kind}]}));return {candidates:[{id:10,title:'Choix TMDB',kind,year:2025}]};}
-   if(c.action==='tmdb_select'){generation++;Object.assign(items.find(m=>m.id===c.media_id),{tmdb_id:10,title:'Choix TMDB',overview:'Résumé TMDB',poster:'new'});return {ok:true};}
+   if(c.action==='tmdb_candidates'){const kind=items.find(m=>m.id===c.media_id).category==='serie'?'tv':'movie';if(window.delayTmdb)return new Promise(resolve=>window.releaseTmdb=()=>resolve({candidates:[{id:10,title:'Réponse tardive',kind}]}));return {candidates:[{id:10,title:'Choix TMDB',kind,year:2025},{id:11,title:'Autre choix',kind,year:2024}]};}
+   if(c.action==='tmdb_select'){generation++;Object.assign(items.find(m=>m.id===c.media_id),{tmdb_id:c.tmdb_id,title:c.tmdb_id===10?'Choix TMDB':'Autre choix',overview:'Résumé TMDB',poster:'new'});return {ok:true};}
    if(c.action==='resolve_appearance')return {ambiance:null,appearance:{mode:'off',theme:'dark'}};
    if(c.action==='tmdb_status')return {configured:false};if(c.action==='scan_status')return {running:false,count:null};if(c.action==='unavailable')return {items:[],has_more:false};
    throw Error('Unexpected fixture command '+c.action);
@@ -42,15 +43,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await page.locator('#detail-editor').waitFor({state:'hidden'});await page.locator('#detail-edit').click();
  await page.locator('#detail-artwork').click();await page.locator('#detail-poster img').waitFor();assert.equal(await page.locator('#media-dialog').isVisible(),true);
  await page.locator('#detail-edit').click();
- await page.locator('#detail-tmdb button').filter({hasText:'Rechercher TMDB'}).click();await page.locator('#detail-tmdb .tmdb-candidates button').click();await page.waitForFunction(()=>$('detail-title').textContent==='Choix TMDB');assert.equal(await page.locator('#media-dialog').isVisible(),true);
+ await page.locator('#detail-tmdb button').filter({hasText:'Rechercher TMDB'}).click();await page.locator('#detail-tmdb .tmdb-candidates button').filter({hasText:'Autre choix'}).click();await page.waitForFunction(()=>$('detail-title').textContent==='Autre choix');assert.equal(await page.locator('#media-dialog').isVisible(),true);
  await page.mouse.click(3,3);assert.equal(await page.locator('#media-dialog').isVisible(),false);
  await page.evaluate(()=>scrollTo(0,1200));await page.waitForFunction(()=>scrollY>1000);const before=await page.evaluate(()=>scrollY);await page.evaluate(()=>openMedia('video-40'));await page.mouse.click(3,3);assert.equal(await page.evaluate(()=>scrollY),before);
  await page.evaluate(()=>{window.delaySync=true;void syncCatalog();});await page.waitForFunction(()=>typeof window.releaseSync==='function');assert.equal(await page.locator('#search').isEnabled(),true);assert.equal(await page.locator('.media-card').count()>0,true);await page.locator('#search').fill('Film 9');await page.waitForFunction(()=>catalogItems.length===11);await page.evaluate(()=>{window.delaySync=false;window.releaseSync();});await page.waitForFunction(()=>!syncPromise);
  await page.evaluate(async()=>{window.fixtureItems.forEach((m,index)=>m.tmdb_id=index<2?null:10);await syncAfterMutation();window.delayTmdb=true;});await page.locator('#admin-toggle').click();await page.locator('#matching-admin button').filter({hasText:'Forcer la reconnaissance'}).click();await page.waitForFunction(()=>typeof window.releaseTmdb==='function');assert.equal(await page.locator('#search').isEnabled(),true);assert.match(await page.locator('.matching-row span').first().getAttribute('title'),/Films\//);await page.locator('#matching-admin button').filter({hasText:'Arrêter les recherches'}).click();await page.evaluate(()=>{window.delayTmdb=false;window.releaseTmdb();});assert.match(await page.locator('#matching-admin').textContent(),/Recherche arrêtée/);
- await page.locator('#matching-admin button').filter({hasText:'Forcer la reconnaissance'}).click();await page.locator('.matching-row .tmdb-candidates button').first().waitFor();await page.waitForFunction(()=>!syncPromise);
+ assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='tmdb_select').length),1,"Stopping the search discards late results");
  await page.evaluate(()=>{window.delaySync=true;void syncCatalog();});await page.waitForFunction(()=>!!syncPromise);
- await page.evaluate(()=>{document.querySelector('.matching-row .tmdb-candidates button').click();void openMedia('video-0');});await page.waitForFunction(()=>window.calls.filter(c=>c.action==='tmdb_select').length===2);
- await page.evaluate(()=>{window.delaySync=false;window.releaseSync();});await page.waitForFunction(()=>$('detail-title').textContent==='Choix TMDB'&&!syncPromise);await page.mouse.click(3,3);
+ await page.locator('#matching-admin button').filter({hasText:'Forcer la reconnaissance'}).click();
+ await page.waitForFunction(()=>window.calls.filter(c=>c.action==='tmdb_select').length===3);
+ assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.action==='tmdb_select').slice(1).map(c=>[c.media_id,c.tmdb_id])),[['video-0',10],['video-1',10]]);
+ await page.evaluate(()=>{void openMedia('video-1');window.delaySync=false;window.releaseSync();});
+ await page.waitForFunction(()=>$('detail-title').textContent==='Choix TMDB'&&!syncPromise);await page.mouse.click(3,3);
  await page.evaluate(()=>window.catalogPickCollection('video-9','film'));await page.locator('#playlist-targets button').filter({hasText:'Ma liste'}).click();await page.waitForFunction(()=>!$('playlist-target-dialog').open);await page.evaluate(()=>openCollections('playlist'));await page.waitForFunction(()=>$('collections-list').textContent.includes('1 vidéos'));
  await page.evaluate(()=>openSeries('tmdb:tv:10'));await page.locator('#series-common .poster img').waitFor();await page.locator('#series-edit').click();await page.locator('#series-tools > section button').filter({hasText:'Importer une image'}).click();await page.waitForFunction(()=>document.querySelector('#series-common .poster img')&&window.fixtureItems.filter(m=>m.category==='serie').every(m=>m.poster_custom));
  await page.locator('#series-edit').click();await page.locator('#series-tools .season-provider summary').click();await page.locator('.season-provider button').filter({hasText:'Importer une image'}).click();

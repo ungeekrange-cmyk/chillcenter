@@ -2,6 +2,7 @@
 
 (() => {
   const pageSize = 48;
+  const removalBatchSize = 70;
   const maxSelection = 1000;
   const t = (text, ...values) => window.chillI18n.t(text, ...values);
   const scope = () => `${state.server_id}:${state.profile_id || ""}`;
@@ -46,7 +47,7 @@
     const read = offset => libraryRead(offset === 0 && audit
       ? { action: "library_audit", kind: "unavailable", offset }
       : { action: "unavailable", offset, limit: pageSize }, current);
-    const items = [], ids = new Set();
+    const items = [], paths = new Map();
     let page = await read(0);
     const firstPage = page, epoch = page?.epoch;
     while (current()) {
@@ -54,11 +55,11 @@
           || page.items.length > pageSize || (page.has_more && !page.items.length)
           || items.length + page.items.length > 30000) return null;
       for (const item of page.items) {
-        if (ids.has(item.id)) return null;
-        ids.add(item.id);
+        if (paths.has(item.id)) return null;
+        paths.set(item.id, item.relative_path);
         items.push(item);
       }
-      if (!page.has_more) return { epoch, items, ids, audit: audit ? firstPage : null };
+      if (!page.has_more) return { epoch, items, paths, audit: audit ? firstPage : null };
       page = await read(items.length);
     }
     return null;
@@ -76,7 +77,7 @@
         : audit.last_scan == null ? t("Aucun scan terminé.")
           : t("Dernier scan terminé : {0}", new Date(audit.last_scan * 1000).toLocaleString());
     }
-    render(snapshot.items, snapshot.epoch, current);
+    render(snapshot, current);
   }
 
   async function load() {
@@ -89,7 +90,8 @@
     if (current()) showSnapshot(snapshot, current);
   }
 
-  function render(items, epoch, current) {
+  function render(snapshot, current) {
+    const { items } = snapshot;
     if (!items.length) {
       content.replaceChildren(node("p", t("Aucune vidéo manquante dans le catalogue."), "muted"));
       return;
@@ -180,42 +182,58 @@
       refresh.disabled = true;
       updateSelection();
       notice.textContent = t("Retrait en cours…");
-      let verified = null;
+      let latest = snapshot, removed = 0, uncertain = false;
       try {
-        const result = await invoke({ action: "forget_unavailable", media_ids: ids, expected_epoch: epoch, confirmed: true });
-        if (result?.removed !== true) throw new Error(t("Le serveur n’a pas confirmé le retrait."));
-        if (current()) notice.textContent = ids.length === 1
-          ? t("Une fiche retirée du catalogue.")
-          : t("{0} fiches retirées du catalogue.", ids.length);
-      } catch (error) {
-        if (current() && (error?.status === 408 || error?.status === 504
-            || ["REQUEST_TIMEOUT", "NETWORK_TIMEOUT", "CONNECTION_FAILED"].includes(error?.code))) {
-          notice.textContent = t("Réponse du serveur interrompue. Vérification du catalogue…");
-          const snapshot = await readSnapshot(current);
-          if (current() && snapshot && ids.every(id => !snapshot.ids.has(id))) {
-            verified = snapshot;
-            notice.textContent = ids.length === 1
-              ? t("La fiche ne figure plus parmi les vidéos manquantes.")
-              : t("Les {0} fiches ne figurent plus parmi les vidéos manquantes.", ids.length);
+        for (let offset = 0; offset < ids.length && current(); offset += removalBatchSize) {
+          const batch = ids.slice(offset, offset + removalBatchSize);
+          if (!batch.every(id => latest.paths.has(id) && latest.paths.get(id) === snapshot.paths.get(id))) {
+            throw new Error(t("Les vidéos manquantes ont changé."));
           }
+          if (ids.length > removalBatchSize) {
+            notice.textContent = t("Retrait en cours… {0} sur {1} fiches.", removed, ids.length);
+          }
+          try {
+            const result = await invoke({ action: "forget_unavailable", media_ids: batch, expected_epoch: latest.epoch, confirmed: true });
+            if (result?.removed !== true) throw new Error(t("Le serveur n’a pas confirmé le retrait."));
+            latest = null;
+          } catch (error) {
+            if (!current() || !(error?.status === 408 || error?.status === 504
+                || ["REQUEST_TIMEOUT", "NETWORK_TIMEOUT", "CONNECTION_FAILED"].includes(error?.code))) throw error;
+            notice.textContent = t("Réponse du serveur interrompue. Vérification du catalogue…");
+            latest = await readSnapshot(current);
+            if (!latest || batch.some(id => latest.paths.has(id))) throw error;
+            uncertain = true;
+          }
+          removed += batch.length;
+          if (!current()) return;
+          latest ??= await readSnapshot(current);
+          if (!current()) return;
+          if (!latest) throw new Error(t("Impossible de charger une liste à jour."));
         }
-        if (!verified) {
-          refreshRequired = true;
-          if (current()) notice.textContent = [error?.message, t("Actualisez la liste avant de réessayer.")].filter(Boolean).join(" ");
-          return;
+        if (!current()) return;
+        notice.textContent = uncertain
+          ? ids.length === 1 ? t("La fiche ne figure plus parmi les vidéos manquantes.")
+            : t("Les {0} fiches ne figurent plus parmi les vidéos manquantes.", ids.length)
+          : ids.length === 1 ? t("Une fiche retirée du catalogue.")
+            : t("{0} fiches retirées du catalogue.", ids.length);
+      } catch (error) {
+        refreshRequired = true;
+        if (current()) {
+          const partial = removed ? t("{0} fiches traitées sur {1}.", removed, ids.length) : "";
+          notice.textContent = [partial, error?.message, t("Actualisez la liste avant de réessayer.")].filter(Boolean).join(" ");
         }
+        return;
       } finally {
         removing = false;
         refresh.disabled = false;
+        if (removed && target === scope()) {
+          invalidateFacetBase();
+          void syncAfterMutation();
+        }
         if (current()) updateSelection();
         else window.refreshMissingVideos();
       }
-      if (target === scope()) {
-        invalidateFacetBase();
-        void syncAfterMutation();
-      }
-      if (current() && verified) showSnapshot(verified, current);
-      else if (current()) await load();
+      showSnapshot(latest, current);
     }
 
     search.oninput = () => {

@@ -167,3 +167,9 @@ Sélection et retrait groupés des vidéos manquantes dans la bibliothèque.
 
 [ADR-0058](ADR-0058-configuration-navigation.md), 8 décembre 2026.
 Navigation de Configuration et regroupement des signalements dans Bibliothèque.
+
+[ADR-0059](ADR-0059-tmdb-first-result.md), 12 décembre 2026.
+Premier résultat TMDB pour l’association automatique.
+
+[ADR-0060](ADR-0060-missing-video-request-batches.md), 12 décembre 2026.
+Retrait confirmé des vidéos manquantes par requêtes limitées à 70 fiches.

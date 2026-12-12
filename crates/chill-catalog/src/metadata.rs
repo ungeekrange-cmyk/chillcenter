@@ -7,20 +7,10 @@ use std::{future::Future, path::Path, time::Duration};
 pub struct Candidate {
     pub id: i64,
     pub title: String,
-    #[serde(skip)]
-    pub original_title: String,
     pub year: Option<i32>,
     pub overview: String,
     pub poster: Option<String>,
     pub kind: String,
-}
-
-/// Provider candidates together with the query path that produced them.
-/// This is internal job context, not part of the HTTP candidate response.
-#[derive(Debug, Clone)]
-pub struct CandidateSearch {
-    pub candidates: Vec<Candidate>,
-    pub fallback_used: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -191,17 +181,8 @@ fn candidates_from_results(results: &Value, kind: &str) -> Vec<Candidate> {
         .take(10)
         .filter_map(|r| {
             Some(Candidate {
-                id: r["id"].as_i64()?,
+                id: r["id"].as_i64().filter(|id| *id > 0)?,
                 title: text(r, if kind == "tv" { "name" } else { "title" }).into(),
-                original_title: text(
-                    r,
-                    if kind == "tv" {
-                        "original_name"
-                    } else {
-                        "original_title"
-                    },
-                )
-                .into(),
                 year: text(
                     r,
                     if kind == "tv" {
@@ -222,100 +203,26 @@ fn candidates_from_results(results: &Value, kind: &str) -> Vec<Candidate> {
         .collect()
 }
 
-fn compatible_candidates<'a>(
-    media: &Media,
-    candidates: &'a [Candidate],
-    label: &str,
-) -> Vec<&'a Candidate> {
-    let kind = if media.category == "serie" {
-        "tv"
-    } else {
-        "movie"
-    };
-    let title_key = |title: &str| {
-        crate::scanner::normalized(title)
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .collect::<String>()
-    };
-    let label = title_key(label);
-    candidates
-        .iter()
-        .filter(|candidate| {
-            !label.is_empty()
-                && candidate.id > 0
-                && candidate.kind == kind
-                && media.year.is_none_or(|year| candidate.year == Some(year))
-                && (title_key(&candidate.title) == label
-                    || title_key(&candidate.original_title) == label)
-        })
-        .collect()
-}
-
-/// TMDB's ranking breaks ties between compatible results. With no source year,
-/// competing releases from different years need an explicit selection.
-pub fn automatic_candidate(media: &Media, search: &CandidateSearch) -> Option<Candidate> {
-    let primary = search_query(media, "");
-    let mut matches = compatible_candidates(media, &search.candidates, &primary);
-    if matches.is_empty() && search.fallback_used {
-        let source_label = if media.category == "serie" {
-            media.series.as_deref().unwrap_or(&media.title)
-        } else {
-            &media.title
-        };
-        let fallback = crate::scanner::title_for_search_fallback(source_label)?;
-        matches = compatible_candidates(media, &search.candidates, &fallback);
-    }
-    let mut years = matches.iter().filter_map(|candidate| candidate.year);
-    if media.year.is_none()
-        && let Some(year) = years.next()
-        && years.any(|other| other != year)
-    {
-        return None;
-    }
-    matches.first().map(|candidate| (*candidate).clone())
-}
-
 async fn candidate_search_with<F, Fut>(
-    media: &Media,
     kind: &str,
     queries: Vec<String>,
     fallback_delay: Duration,
     mut fetch: F,
-) -> Result<CandidateSearch, ProviderFailure>
+) -> Result<Vec<Candidate>, ProviderFailure>
 where
     F: FnMut(String) -> Fut,
     Fut: Future<Output = Result<Value, ProviderFailure>>,
 {
-    let has_fallback = queries.len() > 1;
     for (index, query) in queries.into_iter().enumerate() {
         if index > 0 && !fallback_delay.is_zero() {
             tokio::time::sleep(fallback_delay).await;
         }
         let candidates = candidates_from_results(&fetch(query).await?, kind);
-        if index == 0 {
-            let primary = search_query(media, "");
-            // Only try the filename fallback when the primary query produced
-            // no compatible title. A different-year homonym still needs review.
-            if !compatible_candidates(media, &candidates, &primary).is_empty() {
-                return Ok(CandidateSearch {
-                    candidates,
-                    fallback_used: false,
-                });
-            }
-            if has_fallback {
-                continue;
-            }
+        if !candidates.is_empty() {
+            return Ok(candidates);
         }
-        return Ok(CandidateSearch {
-            candidates,
-            fallback_used: index > 0,
-        });
     }
-    Ok(CandidateSearch {
-        candidates: Vec::new(),
-        fallback_used: false,
-    })
+    Ok(Vec::new())
 }
 
 fn names(values: impl Iterator<Item = String>) -> Vec<String> {
@@ -450,16 +357,6 @@ impl Tmdb {
         media: &Media,
         query: &str,
     ) -> Result<Vec<Candidate>, ProviderFailure> {
-        Ok(self
-            .candidates_for_job_with_context(media, query)
-            .await?
-            .candidates)
-    }
-    pub async fn candidates_for_job_with_context(
-        &self,
-        media: &Media,
-        query: &str,
-    ) -> Result<CandidateSearch, ProviderFailure> {
         let kind = if media.category == "serie" {
             "tv"
         } else {
@@ -472,19 +369,13 @@ impl Tmdb {
         {
             return Err("Recherche TMDB trop longue.".into());
         }
-        candidate_search_with(
-            media,
-            kind,
-            queries,
-            Duration::from_secs(1),
-            |query| async move {
-                self.get_checked(
-                    &format!("search/{kind}"),
-                    &[("query", query.as_str()), ("include_adult", "false")],
-                )
-                .await
-            },
-        )
+        candidate_search_with(kind, queries, Duration::from_secs(1), |query| async move {
+            self.get_checked(
+                &format!("search/{kind}"),
+                &[("query", query.as_str()), ("include_adult", "false")],
+            )
+            .await
+        })
         .await
     }
 
@@ -695,8 +586,7 @@ impl Tmdb {
     }
 
     pub async fn best(&self, media: &Media) -> Result<Option<Candidate>, String> {
-        let search = self.candidates_for_job_with_context(media, "").await?;
-        Ok(automatic_candidate(media, &search))
+        Ok(self.candidates_for_job(media, "").await?.into_iter().next())
     }
 
     /// Fetch only the TV series, never episode-specific data.
@@ -931,7 +821,7 @@ mod tests {
         );
     }
     #[test]
-    fn candidates_keep_provider_years_for_exact_year_disambiguation() {
+    fn candidates_keep_provider_order_and_years() {
         let candidates = candidates_from_results(
             &serde_json::json!({"results":[
                 {"id": 1, "title":"Doctor Who", "release_date":"2005-03-26"},
@@ -942,150 +832,45 @@ mod tests {
         assert_eq!(candidates[0].year, Some(2005));
         assert_eq!(candidates[1].year, Some(2023));
     }
-    #[test]
-    fn automatic_lookup_uses_the_first_compatible_localized_or_original_title() {
-        let media = crate::scanner::parse_file(
-            Path::new("/nas"),
-            Path::new("/nas/Le Fabuleux Destin d'Amelie Poulain (2001).mkv"),
-        );
-        let candidates = candidates_from_results(
-            &serde_json::json!({"results":[
-                {"id": 10, "title":"Le Fabuleux Destin d’Amélie Poulain", "release_date":"2025-01-01"},
-                {"id": 11, "title":"Amélie", "original_title":"Le Fabuleux Destin d’Amélie Poulain", "release_date":"2001-04-25"},
-                {"id": 12, "title":"Le Fabuleux Destin d’Amélie Poulain", "release_date":"2001-05-01"}
-            ]}),
-            "movie",
-        );
-        let search = CandidateSearch {
-            candidates,
-            fallback_used: false,
-        };
-        assert_eq!(
-            automatic_candidate(&media, &search).map(|candidate| candidate.id),
-            Some(11)
-        );
-    }
-
-    #[test]
-    fn series_original_name_matches_and_an_undated_remake_remains_ambiguous() {
-        let mut media = crate::scanner::parse_file(
-            Path::new("/nas"),
-            Path::new("/nas/Séries/Ghosts S02E03.mkv"),
-        );
-        let candidates = candidates_from_results(
-            &serde_json::json!({"results":[
-                {"id": 20, "name":"Fantômes", "original_name":"Ghosts", "first_air_date":"2021-10-07"},
-                {"id": 21, "name":"Ghosts : Fantômes à la maison", "original_name":"Ghosts", "first_air_date":"2019-04-15"}
-            ]}),
-            "tv",
-        );
-        assert!(
-            serde_json::to_value(&candidates[0])
-                .unwrap()
-                .get("original_title")
-                .is_none()
-        );
-        let search = CandidateSearch {
-            candidates,
-            fallback_used: false,
-        };
-        assert!(automatic_candidate(&media, &search).is_none());
-
-        media.year = Some(2019);
-        assert_eq!(automatic_candidate(&media, &search).unwrap().id, 21);
-        media.year = Some(1980);
-        assert!(automatic_candidate(&media, &search).is_none());
-        media.year = Some(2019);
-        media.category = "film".into();
-        media.title = "Ghosts".into();
-        assert!(automatic_candidate(&media, &search).is_none());
-    }
-
     #[tokio::test]
-    async fn automatic_lookup_retries_only_after_no_primary_compatible_match() {
+    async fn lookup_keeps_provider_order_and_uses_fallback_only_for_empty_results() {
         let mut media = movie();
         media.title = "Attack the Block -- (2011) -- Audio -- VOSTA".into();
-        media.year = Some(2011);
-        let result = |title: &str| {
-            serde_json::json!({"results":[{
-                "id": 1, "title": title, "release_date": "2011-01-01"
-            }]})
-        };
-
-        let mut calls = Vec::new();
-        let mut responses = vec![result("Unrelated"), result("Attack the Block")].into_iter();
-        let search = candidate_search_with(
-            &media,
-            "movie",
-            search_queries(&media, ""),
-            Duration::ZERO,
-            |query| {
-                calls.push(query);
-                std::future::ready(Ok(responses.next().unwrap()))
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(calls, ["Attack the Block (2011)", "Attack the Block"]);
-        assert!(search.fallback_used);
-        assert_eq!(
-            automatic_candidate(&media, &search).map(|candidate| candidate.title),
-            Some("Attack the Block".into())
-        );
-
-        let primary = "Attack the Block (2011)";
-        let mut calls = Vec::new();
-        let duplicates = serde_json::json!({"results":[
-            {"id": 1, "title": primary, "release_date": "2011-01-01"},
-            {"id": 2, "title": primary, "release_date": "2011-01-01"}
+        let hits = serde_json::json!({"results":[
+            {"id": 1, "title": "Attaque le bloc", "release_date": "2025-01-01"},
+            {"id": 2, "title": "Attack the Block", "release_date": "2011-01-01"}
         ]});
-        let search = candidate_search_with(
-            &media,
-            "movie",
-            search_queries(&media, ""),
-            Duration::ZERO,
-            |query| {
-                calls.push(query);
-                std::future::ready(Ok(duplicates.clone()))
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(calls, [primary]);
-        assert!(!search.fallback_used);
-        assert_eq!(automatic_candidate(&media, &search).unwrap().id, 1);
+        let empty = serde_json::json!({"results":[]});
 
-        let mut calls = Vec::new();
-        let search = candidate_search_with(
-            &media,
-            "movie",
-            search_queries(&media, ""),
-            Duration::ZERO,
-            |query| {
-                calls.push(query);
-                std::future::ready(Ok(result(primary)))
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(calls, [primary]);
-        assert!(!search.fallback_used);
-        assert!(automatic_candidate(&media, &search).is_some());
-
-        let mut calls = Vec::new();
-        let _ = candidate_search_with(
-            &media,
-            "movie",
-            search_queries(&media, "Manual choice"),
-            Duration::ZERO,
-            |query| {
-                calls.push(query);
-                std::future::ready(Ok(result("Unrelated")))
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(calls, ["Manual choice"]);
+        for (query, responses, expected_queries) in [
+            ("", vec![hits.clone()], vec!["Attack the Block (2011)"]),
+            (
+                "",
+                vec![empty.clone(), hits.clone()],
+                vec!["Attack the Block (2011)", "Attack the Block"],
+            ),
+            ("Manual choice", vec![empty], vec!["Manual choice"]),
+        ] {
+            let mut calls = Vec::new();
+            let mut responses = responses.into_iter();
+            let candidates = candidate_search_with(
+                "movie",
+                search_queries(&media, query),
+                Duration::ZERO,
+                |query| {
+                    calls.push(query);
+                    std::future::ready(Ok(responses.next().unwrap()))
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(calls, expected_queries);
+            let ids = candidates
+                .iter()
+                .map(|candidate| candidate.id)
+                .collect::<Vec<_>>();
+            assert_eq!(ids, if query.is_empty() { vec![1, 2] } else { vec![] });
+        }
     }
     #[test]
     fn movie_presentation_reads_runtime_cast_and_only_directors() {

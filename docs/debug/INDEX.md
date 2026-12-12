@@ -268,3 +268,6 @@ Statuts : OPEN, INVESTIGATING, ROOT_CAUSE_CONFIRMED, FIXED, VERIFIED, CLOSED. «
 - [BUG-0161](BUG-0161-macos-github-upload-resume.md) — reprise des transferts macOS et vérification des fichiers GitHub.
 - [BUG-0158](BUG-0158-missing-video-batch-timeout.md) — vérifier le résultat d’un retrait groupé après expiration de la réponse.
 - [BUG-0162](BUG-0162-missing-videos-settings-discoverability.md) — Configuration et accès au retrait groupé des vidéos manquantes.
+
+- [BUG-0163](BUG-0163-tmdb-first-result-rejected.md) — premier résultat TMDB appliqué automatiquement.
+- [BUG-0164](BUG-0164-missing-video-request-batches.md) — retrait des grands lots de vidéos manquantes.
